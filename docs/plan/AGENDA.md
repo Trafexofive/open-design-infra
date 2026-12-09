@@ -96,7 +96,7 @@ Out of scope: full pattern-drafting CAD. Flats + measurements + notes is the tar
 - [x] Dashboard / homescreen (workspace cards, quick actions, landing on load; Home key)
 - [x] Settings panel (generation defaults, accent color, provider/spend status; /api/settings persisted)
 - [x] Sewing schematic card + expandable pattern-piece editor (pieces, points, seam allowance, measurement grid)
-- [ ] Timeline / history panel (event log viewer)
-- [ ] Template & fabric library
+- [x] Timeline / history panel (event log viewer)
+- [x] Template & fabric library (save/insert/delete; fabric kind)
 - [ ] Board templates / collections
-- [ ] Color & palette tools
+- [x] Color & palette tools (harmony modes + extract-from-image)
