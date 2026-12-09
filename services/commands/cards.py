@@ -85,22 +85,19 @@ def card_update(ctx, payload):
         target = card.setdefault(field, {})
         old = {k: target.get(k) for k in patch if k in target}
         absent = [k for k in patch if k not in target]
-        if field == "data":
-            for key, value in patch.items():
-                if target.get(key) != value:
-                    target[key] = value
-                    changed = True
-            if absent and "remove" not in restore:
-                restore["remove"] = absent
-        else:
-            for key, value in patch.items():
-                if target.get(key) != value:
-                    target[key] = value
-                    changed = True
+        for key, value in patch.items():
+            if target.get(key) != value:
+                target[key] = value
+                changed = True
+        if absent:
+            restore.setdefault("remove", []).extend(absent)
         restore[field] = old
     for key in payload.get("remove") or []:
         if key in card.get("data", {}):
             restore.setdefault("data", {})[key] = card["data"].pop(key)
+            changed = True
+        if key in card.get("meta", {}):
+            restore.setdefault("meta", {})[key] = card["meta"].pop(key)
             changed = True
     if not changed:
         return {"id": card["id"], "changed": False}

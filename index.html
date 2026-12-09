@@ -38,6 +38,7 @@ input[type=color]{width:20px;height:18px;padding:0;border:1px solid var(--line);
 .sw input{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;cursor:pointer;background:none}
 .sw span{position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:10px;mix-blend-mode:difference;color:#fff;pointer-events:none}
 .rs{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,var(--mut) 50%,var(--mut) 58%,transparent 58%,transparent 70%,var(--mut) 70%,var(--mut) 78%,transparent 78%)}
+.it.pinned{border-color:var(--acc)}.it.killed{opacity:.45}.it.killed .ti{text-decoration:line-through}.it.dim{opacity:.12}#search{position:fixed;top:10px;right:14px;z-index:99999;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font:inherit;outline:0;width:220px}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(460px,92vw);padding:10px;top:14vh}
 dialog::backdrop{background:#0006}
 #pq{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;outline:0}
@@ -52,6 +53,7 @@ dialog::backdrop{background:#0006}
  <span class="dv"></span><button data-k="undo" title="Ctrl+Z">↶</button><button data-k="redo" title="Ctrl+Shift+Z">↷</button><button data-k="pal">Ctrl+K</button><span id="zl">100%</span>
 </div>
 <input type="file" id="file" accept="image/*" hidden>
+<input id="search" placeholder="search…" hidden>
 <div id="stage"><div id="world"></div></div>
 <dialog id="pal"><input id="pq" placeholder="command…" autocomplete="off"><div id="pl"></div></dialog>
 <dialog id="runs"><div id="runslist"></div></dialog>
@@ -74,7 +76,7 @@ function select(id){sel=id;world.querySelectorAll('.it').forEach(e=>e.classList.
 const place=(e,it)=>{e.style.left=it.x+'px';e.style.top=it.y+'px';e.style.width=it.w+'px';e.style.height=it.h+'px'};
 const mkInput=(type,val,fn)=>{const i=document.createElement('input');i.type=type;i.value=val;i.oninput=()=>fn(i.value);return i};
 const up=b=>api('/api/upload',{method:'POST',headers:{'Content-Type':b.type},body:b}).then(j=>j.url);
-function save(it){dot('#d9b26f');clearTimeout(it._t);it._t=setTimeout(()=>{cmd('card.update',{id:it.id,title:it.title,data:it.data}).then(()=>dot('#6c6'),()=>dot('#e66'))},400)}
+function save(it){dot('#d9b26f');clearTimeout(it._t);it._t=setTimeout(()=>{cmd('card.update',{id:it.id,title:it.title,data:it.data,meta:it.meta}).then(()=>dot('#6c6'),()=>dot('#e66'))},400)}
 function saveView(){clearTimeout(viewT);viewT=setTimeout(()=>cmd('view.set',{x:S.v.x,y:S.v.y,z:S.v.z}).catch(()=>{}),300)}
 async function load(){try{const b=await api('/api/board');S={items:Object.values(b.items||{}),v:b.view||{x:0,y:0,z:1}};rev=b.rev||0}catch(e){}rebuild();view()}
 const addImg=(u,pos)=>{const im=new Image();im.onload=()=>{const w=280;add('image',{src:u,ref:0},w,Math.round(w*im.height/im.width)+26,'image',pos)};im.src=u};
@@ -88,6 +90,8 @@ function mount(it){
  const ti=e.querySelector('.ti');ti.value=it.title;ti.oninput=()=>{it.title=ti.value;save(it)};
  place(e,it);world.append(e);
  const bd=e.querySelector('.bd'),tl=e.querySelector('.tools'),d=it.data,B=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;tl.append(b);return b};
+ const pin=B('📌',()=>{it.meta=it.meta||{};it.meta.pinned=!it.meta.pinned;e.classList.toggle('pinned',!!it.meta.pinned);save(it);pin.style.color=it.meta.pinned?'var(--acc)':''});if(it.meta&&it.meta.pinned){e.classList.add('pinned');pin.style.color='var(--acc)'}
+ const kill=B('⊗',()=>{it.meta=it.meta||{};it.meta.killed=!it.meta.killed;e.classList.toggle('killed',!!it.meta.killed);save(it);kill.style.color=it.meta.killed?'#e66':''});if(it.meta&&it.meta.killed){e.classList.add('killed');kill.style.color='#e66'}
  if(it.type=='note'){const t=document.createElement('textarea');t.value=d.t||'';t.placeholder='cut, fabric, fit, references…';t.oninput=()=>{d.t=t.value;save(it)};bd.append(t)}
  if(it.type=='image'){const m=document.createElement('img');m.src=d.src;bd.append(m);const r=B('ref',()=>{d.ref=d.ref?0:1;r.style.color=d.ref?'var(--acc)':'';save(it)});if(d.ref)r.style.color='var(--acc)';B('open',()=>window.open(d.src,'_blank'))}
  if(it.type=='swatch'){const w=document.createElement('div');w.className='sw';d.c.forEach((c,i)=>{const s=document.createElement('div'),sp=document.createElement('span'),inp=document.createElement('input');inp.type='color';inp.value=c;sp.textContent=c;s.style.background=c;inp.oninput=()=>{d.c[i]=inp.value;sp.textContent=inp.value;s.style.background=inp.value;save(it)};s.append(inp,sp);w.append(s)});bd.append(w)}
@@ -196,9 +200,16 @@ const end=()=>{if(!drag)return;const d=drag;drag=null;
  else if(d.k=='pan')saveView()};
 stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
 stage.addEventListener('wheel',e=>{e.preventDefault();const v=S.v,nz=Math.min(3,Math.max(.1,v.z*Math.exp(-e.deltaY*.0015))),r=nz/v.z;v.x=e.clientX-(e.clientX-v.x)*r;v.y=e.clientY-(e.clientY-v.y)*r;v.z=nz;view();saveView()},{passive:false});
+const searchBox=$('#search');
+function doSearch(){const q=searchBox.value.toLowerCase();let first=null;
+ S.items.forEach(it=>{const e=el$(it.id);if(!e)return;const hay=((it.title||'')+' '+(it.data&&it.data.t||'')+' '+(it.data&&it.data.p||'')).toLowerCase();const hit=!q||hay.includes(q);e.classList.toggle('dim',!hit);if(hit&&!first)first=it});
+ if(first)select(first.id)}
+searchBox.oninput=doSearch;
 addEventListener('keydown',e=>{
  const ty=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName),k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
  if(c&&k=='k'){e.preventDefault();return openPal()}
+ if(c&&k=='f'){e.preventDefault();searchBox.hidden=false;searchBox.focus();searchBox.select();return}
+ if(k=='escape'){if(!searchBox.hidden){searchBox.hidden=true;searchBox.value='';doSearch();return}}
  if(ty||pal.open)return;
  if(c&&k=='z'){e.preventDefault();return e.shiftKey?redo():undo()}
  if(c&&k=='y'){e.preventDefault();return redo()}

@@ -102,6 +102,17 @@ class ReplayTests(StoreTestCase):
         self.assertEqual(reopened.state["items"][cid]["title"], "a")
 
 
+class MetaUpdateTests(StoreTestCase):
+    def test_pin_kill_undo(self):
+        cid = self.apply("card.create", {"card": {"type": "note"}})["result"]["id"]
+        self.apply("card.update", {"id": cid, "meta": {"pinned": True}}, "human")
+        self.apply("card.update", {"id": cid, "meta": {"killed": True}}, "human")
+        self.assertTrue(self.store.state["items"][cid]["meta"]["pinned"])
+        self.store.undo("human")
+        self.store.undo("human")
+        self.assertFalse(self.store.state["items"][cid]["meta"].get("pinned"))
+        self.assertFalse(self.store.state["items"][cid]["meta"].get("killed"))
+
 class SceneGraphTests(StoreTestCase):
     def test_scene_graph_is_compact(self):
         self.apply("card.create", {"card": {"type": "note", "data": {"t": "cut here"}}})
