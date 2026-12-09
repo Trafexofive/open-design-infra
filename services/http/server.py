@@ -14,7 +14,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .. import commands, techpack, settings
+from .. import commands, techpack, settings, library
 from ..commands import CommandError
 from ..config import CFG, ASSETS
 from ..generation import GenerationEngine, VisionEngine, AgentChat
@@ -123,6 +123,8 @@ class H(BaseHTTPRequestHandler):
             return self._json(200, CFG.public())
         if path == "/api/settings":
             return self._json(200, settings.public())
+        if path == "/api/library":
+            return self._json(200, {"templates": library.list_templates()})
         if path == "/api/board":
             snap = self._store().snapshot()
             snap["rev"] = self._store()._max_rev()
@@ -200,6 +202,13 @@ class H(BaseHTTPRequestHandler):
                 return self._json(400, {"error": "bad json"})
             settings.update(q.get("settings") or q)
             return self._json(200, settings.public())
+        if path == "/api/library":
+            try:
+                q = json.loads(self._read_body() or b"{}")
+            except ValueError:
+                return self._json(400, {"error": "bad json"})
+            t = library.add(q.get("name"), q.get("card"), q.get("kind") or "card", q.get("tags"))
+            return self._json(200, t)
         if path == "/api/cmd":
             return self._cmd()
         if path == "/api/undo":
@@ -231,6 +240,8 @@ class H(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def _delete_board(self, path):
+        if path.startswith("/api/library/"):
+            return self._json(200, {"ok": library.remove(path[len("/api/library/"):])})
         if path.startswith("/api/boards/"):
             bid = path[len("/api/boards/"):]
             try:
