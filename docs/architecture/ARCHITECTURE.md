@@ -25,6 +25,14 @@ schema, config, and endpoints.
       http/                transport (the infra glue)
         server.py          handler, routing, SSE, main()
     server.py              thin entrypoint
+    atelier/               service packaging (Dockerfile; build context is repo root)
+    infra/                 house-style ops layer (mirrors DeepSearchStack/Substrate)
+      docker-compose.yml   the stack (root docker-compose.yml delegates via include)
+      env/.env.template    all env vars; `make env-check` copies to .dev.env
+      nginx/nginx.conf     SSE-safe reverse proxy snippet
+      systemd/atelier.service  bare-metal unit
+    scripts/smoke.sh       no-spend API smoke test (make smoke)
+    Makefile               Master Control Program (make help)
 
 Dependency direction: http -> store/generation -> commands/config. Commands and
 generation never import http or store. Config is imported everywhere and reads

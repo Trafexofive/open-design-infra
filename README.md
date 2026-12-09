@@ -18,7 +18,7 @@ Generated images drive taste decisions. They are never the spec. The structured 
     make test           # unit tests
     make check          # tests + import + JS syntax
 
-Or with Docker: `OPENROUTER_API_KEY=... OPENCODE_GO_API_KEY=... docker compose up -d --build`
+Or with Docker: make setup (creates infra/env/.dev.env from the template — fill in keys), then make up.
 
 Python 3 stdlib only. No venv or dependencies needed. Keys come from the environment only; set them in your shell or an env file (mode 600). Never commit them.
 
@@ -107,7 +107,7 @@ Generation verified live with `google/gemini-3.1-flash-lite-image` via OpenRoute
 
 ## Deploy (Arch)
 
-systemd unit and SSE-safe Nginx snippet live in docs/ops/. Keep the token empty only on localhost/WireGuard. Docker alternative: `docker compose up -d --build` (named volume for data/).
+systemd unit and SSE-safe Nginx snippet live in infra/systemd/ and infra/nginx/. Keep the token empty only on localhost/WireGuard. Docker: `make setup && make up` (compose in infra/, env from infra/env/.env.template).
 
 ## Docs
 
@@ -115,7 +115,7 @@ systemd unit and SSE-safe Nginx snippet live in docs/ops/. Keep the token empty 
 - docs/architecture/DECISIONS.md — what was decided and why
 - docs/plan/AGENDA.md — roadmap status
 - docs/process/GITFLOW.md — branch/commit discipline
-- docs/ops/ — systemd + Nginx
+- infra/ — compose stacks, env templates, nginx, systemd
 
 ## License
 
