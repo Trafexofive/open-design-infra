@@ -1,0 +1,83 @@
+# DECISIONS
+
+Short dated entries: what and why. Append; never rewrite history. A future
+agent session starts here, not from chat.
+
+## 2026-12-08 — Modular services/ split
+
+Split the flat services/*.py into subpackages: commands/, store/, generation/,
+http/. Transport (http) links the domain pieces; commands and generation never
+import the store or the HTTP layer. Why: the operator asked for decoupled
+micro/mid services in separate folders, reusable and organized; this also keeps
+the command registry and provider layer independently testable.
+
+## 2026-12-08 — SQLite event log as source of truth
+
+Server-authoritative state. Every mutation is a typed command appended to a
+SQLite event log with a monotonic revision. board.json is just a materialized
+snapshot written on each commit for fast /api/board and crash recovery; state is
+rebuilt by replaying the log. Why: fixes the v0 last-writer-wins clobber and
+gives undo/lineage/agent-sync a single spine.
+
+## 2026-12-08 — Undo/redo = inverse-command append + persisted rev stacks
+
+Undo applies an event's stored inverse commands and records that as an undo
+event; redo reapplies the forward. The undo/redo navigation is two rev lists
+(undo_stack, redo_stack) persisted in the meta table. undo/redo events are not
+themselves undoable (they carry forward/inverse so the chain stays complete but
+never re-enters the stack). Why: undo operates on the log (durable, survives
+restart) and agent actions become individually human-undoable.
+
+## 2026-12-08 — Replayable payloads, per-card move/resize events
+
+The applied column stores normalized payloads, not raw request bodies, so replay
+and redo are idempotent (card.create keeps its resolved id). card.move and
+card.resize emit one event per card with absolute coordinates, so a multi-card
+drag is a list of individually undoable events. Why: without this, replaying a
+move crashed on the missing ids field, and redo of a create minted a new id.
+
+## 2026-12-08 — Provider defaults and the opencode-go finding
+
+Defaults: AGENT and VISION point at opencode.ai (deepseek-v4.1-flash and
+gemini-4-argon, OPENCODE_GO_API_KEY); IMAGEGEN points at OpenRouter
+(google/gemini-3.1-flash-image, OPENROUTER_API_KEY). opencode.ai hosts get an
+automatic x-opencode-session header. Why: opencode-go has text LLMs and a
+vision model (gemini-4-argon: image/video/audio in, text out) but NO image
+generation model. Image generation only exists on OpenRouter, which requires a
+$1.00 minimum balance for image output (wallet currently ~$0.16).
+
+## 2026-12-08 — gen.run async, /api/gen sync
+
+gen.run records a run and returns immediately; generated images arrive as
+card.create events over SSE (gen.complete ends the run). /api/gen stays
+synchronous for curl/testing and creates no cards. Why: generation takes tens of
+seconds, the agent needs a non-blocking spend path, and curl users want a
+blocking one.
+
+## 2026-12-08 — Provenance sidecar + meta.gen
+
+Each generated asset gets assets/<id>.json (prompt, model, refs, params, ts,
+parent, cache_key, usage); the image card also carries meta.gen. Why: lineage
+for re-roll/fork (P3) and audit; the sidecar is the durable record, the card
+meta is the canvas pointer.
+
+## 2026-12-08 — Starter note seeded server-side
+
+The single deletable starter note is created by the store on first boot via the
+command bus (actor system, undoable), not by client code. Why: keeps the UI free
+of any state mutation outside the command path.
+
+## 2026-12-08 — P0 generation blocked on provider balance
+
+The chat-modalities and /images/generations adapters, hash cache, caps, and
+sidecars are written but UNVERIFIED against a live image provider. Blocked:
+OpenRouter image output needs $1.00+ (have $0.16); dashscope image endpoints
+return 404/denied; opencode-go has no image model. One-command test once funded:
+ATELIER_API_KEY=sk-or-... python -c "from services.generation import GenerationEngine; from services.config import CFG; print(GenerationEngine(CFG).generate('boxy jacket flat', [], 1, None))".
+
+## 2026-12-08 — x-opencode-session is required
+
+opencode-go returns 403/1010 (Cloudflare) without a User-Agent and a
+400 MissingSessionID without x-opencode-session. Both are injected
+automatically for opencode.ai hosts. Why: discovered by live probe; without it
+every AGENT/VISION call against opencode-go fails.
