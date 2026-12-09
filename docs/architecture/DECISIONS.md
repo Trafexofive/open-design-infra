@@ -90,3 +90,7 @@ The tool-calling loop (services/agent/loop.py) runs against AGENT_* with 13 tool
 ## 2026-12-08 — Cancel, frame cards, run-log viewer
 
 Agent runs can be cancelled mid-loop (cancelled flag checked each step; POST /api/agent/runs/<id>/cancel). Each run's created cards are grouped into a collapsed frame card (data.children, data.collapsed) so agent output lands in one curatable container instead of scattering. The Ctrl+K dialog gained Run/Cancel/Runs; the Runs dialog shows any run's full tool log. Why: these close the P2 'agent presence on canvas' requirement.
+
+## 2026-12-08 — Curation primitives: pin/kill, multi-select, search
+
+Pin and kill are card.update meta flags (meta.pinned, meta.killed), not new commands, so they ride the existing undo path. This required fixing card.update's meta inverse: keys added by a meta merge were previously un-undoable, so absent keys now go into a shared remove list that pops from both data and meta. Multi-select is a client-side Set (shift+click toggles, drag a selected header moves the whole group, Delete removes all). Ctrl+F dims non-matching cards and pans to the first hit. Why: these are the lowest-friction curate primitives and double as taste signals the agent reads via board.read.
