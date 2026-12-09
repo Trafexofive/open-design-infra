@@ -44,6 +44,11 @@ dialog::backdrop{background:#0006}
 #pq{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;outline:0}
 #pl button{display:block;width:100%;text-align:left;border-radius:6px;margin-top:2px}#pl button:first-child{background:var(--bg)}
 #agent,#batch{width:min(520px,92vw)}#batchp{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;outline:0;height:130px;resize:none}#ag{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;outline:0;height:110px;resize:none}.ag{color:var(--acc);font-size:10px;padding:0 4px;cursor:default}
+#bar{transition:opacity .18s,transform .18s;opacity:0;transform:translate(-50%,-8px)}
+#bar:hover,#bar:focus-within,#bar.show{opacity:1;transform:translate(-50%,0)}
+.tools{opacity:0;transition:opacity .15s}.it:hover .tools,.it.sel .tools{opacity:1}
+#pintray{position:fixed;left:14px;bottom:14px;z-index:99998;display:flex;gap:6px;align-items:end;max-width:70vw}#pintray img{width:72px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line);cursor:pointer;background:var(--panel)}#pintray img:hover{border-color:var(--acc)}
+#hint{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99997;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:999px;padding:7px 16px;color:var(--mut);cursor:pointer;backdrop-filter:blur(8px)}
 </style>
 <style>
 #cmp[hidden],#mm[hidden],#ctx[hidden]{display:none!important}
@@ -77,7 +82,7 @@ dialog::backdrop{background:#0006}
 <dialog id="pal"><input id="pq" placeholder="command…" autocomplete="off"><div id="pl"></div></dialog>
 <dialog id="runs"><div id="runslist"></div></dialog>
 <dialog id="boards"><div id="boardslist"></div><div class="gr"><input id="newboard" placeholder="new workspace name"><button id="newboardbtn">Create</button><button id="importbtn">Import…</button><input type="file" id="importfile" accept="application/json" hidden></div></dialog>
-<div id="mm" hidden></div>
+<div id="pintray"></div><div id="hint">G generate · N note · F flat · drag to arrange · right-click anything · Ctrl+K everything (click to dismiss)</div><div id="mm" hidden></div>
 <div id="cmp" hidden><div id="cmpbar"><button id="cmpclose">×</button><input id="cmpzoom" type="range" min="25" max="400" value="100"><span id="cmpzl">100%</span></div><div id="cmpp"></div></div>
 <dialog id="batch"><textarea id="batchp" placeholder="one prompt per line…"></textarea><div class="gr"><button id="batchrun">Generate batch</button><span id="batchst"></span></div></dialog>
 <dialog id="agent"><textarea id="ag" placeholder="what should the agent do?"></textarea><div class="gr"><button id="agrun">Run</button><button id="agcancel">Cancel</button><span id="agst"></span><button id="agruns">Runs</button></div></dialog>
@@ -101,13 +106,13 @@ const selectedCards=()=>S.items.filter(i=>sel.has(i.id));
 const place=(e,it)=>{e.style.left=it.x+'px';e.style.top=it.y+'px';e.style.width=it.w+'px';e.style.height=it.h+'px'};
 const mkInput=(type,val,fn)=>{const i=document.createElement('input');i.type=type;i.value=val;i.oninput=()=>fn(i.value);return i};
 const up=b=>api('/api/upload',{method:'POST',headers:{'Content-Type':b.type},body:b}).then(j=>j.url);
-function save(it){dot('#d9b26f');clearTimeout(it._t);it._t=setTimeout(()=>{cmd('card.update',{id:it.id,title:it.title,data:it.data,meta:it.meta}).then(()=>dot('#6c6'),()=>dot('#e66'))},400)}
+function save(it){dot('#d9b26f');clearTimeout(it._t);it._t=setTimeout(()=>{cmd('card.update',{id:it.id,title:it.title,data:it.data,meta:it.meta}).then(()=>{dot('#6c6');renderPins()},()=>dot('#e66'))},400)}
 function saveView(){clearTimeout(viewT);viewT=setTimeout(()=>cmd('view.set',{x:S.v.x,y:S.v.y,z:S.v.z}).catch(()=>{}),300)}
 async function load(){try{const b=await api('/api/board');S={items:Object.values(b.items||{}),v:b.view||{x:0,y:0,z:1}};rev=b.rev||0}catch(e){}rebuild();view()}
-const addImg=(u,pos)=>{const im=new Image();im.onload=()=>{const w=280;add('image',{src:u,ref:0},w,Math.round(w*im.height/im.width)+26,'image',pos)};im.src=u};
+const addImg=(u,pos)=>{const im=new Image();im.onload=()=>{im.onload=null;const w=280;add('image',{src:u,ref:0},w,Math.round(w*im.height/im.width)+26,'image',pos)};im.src=u};
 const toImg=(c,it)=>c.toBlob(b=>up(b).then(u=>addImg(u,{x:it.x+it.w+24,y:it.y})).catch(e=>alert(e.message)),'image/png');
 function addFile(f,pos){if(!f||!f.type.startsWith('image/'))return;const im=new Image();im.onload=()=>{const k=Math.min(1,1536/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>up(b).then(u=>addImg(u,pos)).catch(e=>alert(e.message)),'image/jpeg',.9)};im.src=URL.createObjectURL(f)}
-async function add(type,data,w,h,title,pos){const c=toWorld(innerWidth/2,innerHeight/2),j=()=>Math.random()*30-15;const card={type,data,w,h,title:title||type,x:Math.round(pos?pos.x:c.x-w/2+j()),y:Math.round(pos?pos.y:c.y-h/2+j())};const res=await cmd('card.create',{card});card.id=res.id;S.items.push(card);mount(card);select(card.id);return card}
+async function add(type,data,w,h,title,pos){const c=toWorld(innerWidth/2,innerHeight/2),j=()=>Math.random()*30-15;const card={type,data,w,h,title:title||type,x:Math.round(pos?pos.x:c.x-w/2+j()),y:Math.round(pos?pos.y:c.y-h/2+j())};const res=await cmd('card.create',{card});card.id=res.id;if(!find(card.id)){S.items.push(card);mount(card)}select(card.id);return card}
 function mount(it){
  const e=document.createElement('div');e.className='it';e.dataset.id=it.id;
  const ab=(it.meta&&it.meta.created_by==='agent')?'<b class="ag" title="created by agent">⚙</b>':'';
@@ -184,7 +189,7 @@ function del(it){delMany([it.id])}
 function dup(){const it=selectedCards()[0];if(!it)return;const c=JSON.parse(JSON.stringify(it));delete c.id;delete c._t;c.x+=30;c.y+=30;cmd('card.create',{card:c}).then(r=>{c.id=r.id;S.items.push(c);mount(c);select(c.id)})}
 const undo=()=>api('/api/undo',{method:'POST',headers:HEAD}).then(r=>{if(r.ok)load()});
 const redo=()=>api('/api/redo',{method:'POST',headers:HEAD}).then(r=>{if(r.ok)load()});
-function rebuild(){world.innerHTML='';S.items.forEach(mount);view()}
+function rebuild(){world.innerHTML='';S.items.forEach(mount);view();renderPins()}
 const mk={
  gen:()=>add('gen',{p:'',n:1,m:''},340,230,'generate'),
  note:()=>add('note',{t:''},240,180,'note'),
@@ -194,7 +199,7 @@ const mk={
  image:()=>$('#file').click(),
  spec:()=>add('spec',{measurements:'',fabrics:'',trims:'',notes:''},460,340,'garment spec')
 };
-const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel.size&&delMany([...sel])],['Undo',undo],['Redo',redo],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['New garment spec',mk.spec],['Export tech pack',()=>window.open('/api/techpack?board='+board,'_blank')],['Ask agent…',openAgent],['Agent runs…',openRuns],['Boards…',openBoards],['Batch generate…',openBatch],['Compare selected',compare],['Minimap',toggleMM]];
+const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel.size&&delMany([...sel])],['Undo',undo],['Redo',redo],['Fit view',fitView],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['New garment spec',mk.spec],['Export tech pack',()=>window.open('/api/techpack?board='+board,'_blank')],['Ask agent…',openAgent],['Agent runs…',openRuns],['Boards…',openBoards],['Batch generate…',openBatch],['Compare selected',compare],['Minimap',toggleMM]];
 const pal=$('#pal'),pq=$('#pq'),pl=$('#pl');
 function plist(){const q=pq.value.toLowerCase();pl.innerHTML='';CMDS.filter(c=>c[0].toLowerCase().includes(q)).forEach(c=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>{pal.close();c[1]()};pl.append(b)})}
 pq.oninput=plist;pq.onkeydown=e=>{if(e.key=='Enter'){const b=pl.querySelector('button');if(b)b.click()}};
@@ -256,6 +261,7 @@ addEventListener('keydown',e=>{
  if(c&&k=='d'){e.preventDefault();return dup()}
  if(c||e.altKey)return;
  if(k=='delete'||k=='backspace'){if(sel.size)delMany([...sel])}
+ else if(k=='0'){e.preventDefault();fitView()}
  else if(k=='m'){e.preventDefault();toggleMM()}
  else{const m={g:'gen',n:'note',f:'flat',s:'sketch',p:'palette',i:'image'}[k];if(m){e.preventDefault();mk[m]()}}});
 async function forkGen(it,rerun){const g=(it.meta&&it.meta.gen)||{};const c=await add('gen',{p:g.prompt||'',n:1,m:g.model||''},340,230,'fork',{x:it.x+it.w+24,y:it.y});if(rerun&&g.prompt){cmd('gen.run',{prompt:g.prompt,n:1,model:g.model||'',parent:c.id,place:{x:c.x+c.w+24,y:c.y}}).catch(e=>alert(e.message))}return c}
@@ -271,6 +277,13 @@ $('#cmpclose').onclick=()=>{cmp.hidden=true};
 const batchDlg=$('#batch'),batchp=$('#batchp'),batchrun=$('#batchrun'),batchst=$('#batchst');
 function openBatch(){batchp.value='';batchst.textContent='';batchDlg.showModal();batchp.focus()}
 batchrun.onclick=async()=>{const prompts=batchp.value.split('\n').map(x=>x.trim()).filter(Boolean);if(!prompts.length)return;batchrun.disabled=true;batchst.textContent='queued '+prompts.length+'…';try{const r=await cmd('gen.batch',{prompts,place:{x:420,y:80}});batchst.textContent='batch '+r.run.batch.slice(0,6)+' · '+r.run.total+' prompts — results land in a frame'}catch(e){batchst.textContent=e.message}batchrun.disabled=false};
+const pintray=$('#pintray');
+addEventListener('mousemove',e=>{const b=$('#bar');b.classList.toggle('show',e.clientY<56)})
+function renderPins(){pintray.innerHTML='';S.items.filter(i=>i.type==='image'&&(i.meta||{}).pinned).forEach(it=>{const im=document.createElement('img');im.src=it.data.src;im.title=it.title;im.onclick=e=>{if(e.shiftKey){select(it.id,true)}else{select(it.id);zoomTo(it)}};pintray.append(im)})}
+function zoomTo(it){const z=Math.min(2,Math.min(innerWidth*0.8/it.w,innerHeight*0.8/it.h));S.v.z=z;S.v.x=innerWidth/2-(it.x+it.w/2)*z;S.v.y=innerHeight/2-(it.y+it.h/2)*z;view();saveView()}
+function fitView(){if(!S.items.length)return;const pad=80,minx=Math.min(...S.items.map(i=>i.x))-pad,maxx=Math.max(...S.items.map(i=>i.x+i.w))+pad,miny=Math.min(...S.items.map(i=>i.y))-pad,maxy=Math.max(...S.items.map(i=>i.y+i.h))+pad,z=Math.min(innerWidth/(maxx-minx),innerHeight/(maxy-miny),2);S.v.z=z;S.v.x=innerWidth/2-((minx+maxx)/2)*z;S.v.y=innerHeight/2-((miny+maxy)/2)*z;view();saveView()}
+$('#hint').onclick=()=>{$('#hint').remove()};
+setTimeout(()=>{const h=$('#hint');if(h&&S.items.length>2)h.remove()},20000);
 let es=null;
 const boardsDlg=$('#boards'),boardslist=$('#boardslist'),newboard=$('#newboard'),newboardbtn=$('#newboardbtn'),boardsel=$('#boardsel');
 let inplace='';
@@ -286,10 +299,10 @@ const ctx=$('#ctx');
 function closeCtx(){ctx.hidden=true}
 function openCtx(x,y,items){ctx.innerHTML='';items.forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{closeCtx();fn()};ctx.append(b)});ctx.hidden=false;ctx.style.left=Math.min(x,innerWidth-180)+'px';ctx.style.top=Math.min(y,innerHeight-240)+'px'}
 document.addEventListener('click',e=>{if(!e.target.closest('#ctx'))closeCtx()});
-stage.addEventListener('contextmenu',e=>{e.preventDefault();const el=e.target.closest('.it');const it=el&&find(el.dataset.id);if(!it){const w=toWorld(e.clientX,e.clientY);openCtx(e.clientX,e.clientY,[['New note here',()=>add('note',{t:''},240,180,'note',w)],['New spec here',()=>add('spec',{measurements:'',fabrics:'',trims:'',notes:''},460,340,'garment spec',w)]]);return}select(it.id);const items=[['Duplicate',dup],['Delete',()=>delMany([...sel])]];items.push([it.meta&&it.meta.pinned?'Unpin':'Pin',()=>{it.meta=it.meta||{};it.meta.pinned=!it.meta.pinned;save(it)}],[it.meta&&it.meta.killed?'Un-kill':'Kill',()=>{it.meta=it.meta||{};it.meta.killed=!it.meta.killed;save(it)}]);if(it.type==='image'){items.push(['Open',()=>window.open(it.data.src,'_blank')]);if(it.meta&&it.meta.gen){items.push(['Fork from provenance',()=>forkGen(it,false)],['Re-roll',()=>forkGen(it,true)])}}openCtx(e.clientX,e.clientY,items)});
-stage.addEventListener('dblclick',e=>{if(!e.target.closest('.it')){const w=toWorld(e.clientX,e.clientY);add('note',{t:''},240,180,'note',w)}});
+stage.addEventListener('contextmenu',e=>{e.preventDefault();const el=e.target.closest('.it');const it=el&&find(el.dataset.id);if(!it){const w=toWorld(e.clientX,e.clientY);openCtx(e.clientX,e.clientY,[['New note here',()=>add('note',{t:''},240,180,'note',w)],['New spec here',()=>add('spec',{measurements:'',fabrics:'',trims:'',notes:''},460,340,'garment spec',w)]]);return}select(it.id);const items=[['Duplicate',dup],['Delete',()=>delMany([...sel])]];items.push([it.meta&&it.meta.pinned?'Unpin':'Pin',()=>{it.meta=it.meta||{};it.meta.pinned=!it.meta.pinned;save(it)}],[it.meta&&it.meta.killed?'Un-kill':'Kill',()=>{it.meta=it.meta||{};it.meta.killed=!it.meta.killed;save(it)}]);if(it.type==='image'){items.push(['Generate variant',async()=>{it.data.ref=1;save(it);const c=await add('gen',{p:'',n:2,m:''},340,230,'variant',{x:it.x+it.w+24,y:it.y});const ta=el$(c.id)&&el$(c.id).querySelector('textarea');if(ta)ta.focus()}],['Open',()=>window.open(it.data.src,'_blank')]);if(it.meta&&it.meta.gen){items.push(['Fork from provenance',()=>forkGen(it,false)],['Re-roll',()=>forkGen(it,true)])}}openCtx(e.clientX,e.clientY,items)});
+stage.addEventListener('dblclick',e=>{const el=e.target.closest('.it');if(el&&e.target.closest('.hd')&&!e.target.closest('button,select,textarea')){const it=find(el.dataset.id);if(it)zoomTo(it);return}if(!el){const w=toWorld(e.clientX,e.clientY);add('note',{t:''},240,180,'note',w)}});
 
-function connect(){if(es)es.close();es=new EventSource('/api/events?rev='+rev+'&board='+board);es.onmessage=e=>{try{const ev=JSON.parse(e.data);rev=Math.max(rev,ev.rev);if(ev.kind=='spend'||ev.actor!=='human'||ev.rev>myRev)load()}catch(_){}};es.onerror=()=>{if(es){es.close();es=null}setTimeout(connect,2000)}};(async()=>{try{cfg=await api('/api/config')}catch(e){}await load();try{await refreshBoards()}catch(e){}connect()})();
+function connect(){if(es)es.close();es=new EventSource('/api/events?rev='+rev+'&board='+board);es.onmessage=e=>{try{const ev=JSON.parse(e.data);rev=Math.max(rev,ev.rev);if(ev.kind=='spend'||ev.actor!=='human'||ev.rev>myRev){clearTimeout(window._lt);window._lt=setTimeout(()=>{if(rev>myRev||ev.kind=='spend')load()},250)}}catch(_){}};es.onerror=()=>{if(es){es.close();es=null}setTimeout(connect,2000)}};(async()=>{try{cfg=await api('/api/config')}catch(e){}await load();try{await refreshBoards()}catch(e){}connect()})();
 </script>
 </body>
 </html>

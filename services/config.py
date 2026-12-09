@@ -86,7 +86,7 @@ class Config:
         self.vision = Endpoint("VISION", "gemini-4-argon",
                                default_base="https://opencode.ai/inference/go/openai/v1",
                                default_key_env="OPENCODE_GO_API_KEY")
-        self.imagegen = Endpoint("IMAGEGEN", "google/gemini-3.1-flash-image",
+        self.imagegen = Endpoint("IMAGEGEN", "google/gemini-3.1-flash-lite-image",
                                  default_base="https://openrouter.ai/api/v1",
                                  default_key_env="OPENROUTER_API_KEY")
 
