@@ -112,7 +112,7 @@ setup: env-check
 
 up: validate-service setup _cache-stack
 	@echo -e "$(BLUE)🚀 Starting stack: $(STACK)$(NC)"
-	@$(COMPOSE) up -d $(SERVICE_FLAG)
+	@$(COMPOSE) up -d --build $(SERVICE_FLAG)
 	@echo -e "$(GREEN)✅ Stack running$(NC)"
 
 down: validate-stack _cache-stack
