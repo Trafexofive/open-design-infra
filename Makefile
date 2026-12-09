@@ -25,20 +25,65 @@ PROJECT_NAME ?= atelier
 PORT ?= $(ATELIER_PORT)
 PORT := $(if $(PORT),$(PORT),8787)
 
-STACK ?= full
-COMPOSE_DIR := infra
+# --- Stack discovery (substrate-style) ---
+# Usage: make <target> [stack[/service]]   e.g. make up full/atelier, make logs full
+# STACK= and service= params still work. Last stack is cached in .make.cache.
+COMPOSE_BASE_NAME ?= docker-compose
+COMPOSE_SEARCH_DIRS ?= infra services
+COMPOSE_SEARCH_DEPTH ?= 3
+CACHE_FILE := .make.cache
 
-ifeq ($(STACK),full)
-    COMPOSE_FILE := $(COMPOSE_DIR)/docker-compose.yml
+_ALL_GOALS := $(MAKECMDGOALS)
+_TARGET := $(firstword $(_ALL_GOALS))
+STACK_PATH := $(strip $(wordlist 2,$(words $(_ALL_GOALS)),$(_ALL_GOALS)))
+
+ifneq ($(STACK_PATH),)
+    ifneq ($(findstring /,$(STACK_PATH)),)
+        override STACK := $(firstword $(subst /, ,$(STACK_PATH)))
+        _SECOND_PART := $(word 2,$(subst /, ,$(STACK_PATH)))
+        override SERVICE := $(_SECOND_PART)
+        _PART_COUNT := $(words $(subst /, ,$(STACK_PATH)))
+        ifneq ($(_PART_COUNT),2)
+            $(error Invalid path format: $(STACK_PATH) - Use stack/service (max 2 parts))
+        endif
+    else
+        override STACK := $(STACK_PATH)
+        override SERVICE :=
+    endif
 else
-    COMPOSE_FILE := $(COMPOSE_DIR)/docker-compose.$(STACK).yml
+    override STACK := $(shell cat $(CACHE_FILE) 2>/dev/null || echo "")
+    override SERVICE := $(SERVICE)
+endif
+ifeq ($(STACK),)
+    override STACK := full
 endif
 
+define find_compose
+$(shell \
+    if [ "$(STACK)" = "full" ] && [ -f "infra/docker-compose.yml" ]; then echo "infra/docker-compose.yml"; exit 0; fi; \
+    for dir in $(COMPOSE_SEARCH_DIRS); do \
+        if [ ! -d "$$dir" ]; then continue; fi; \
+        found=$$(find "$$dir" -maxdepth $(COMPOSE_SEARCH_DEPTH) -name "$(COMPOSE_BASE_NAME).$(STACK).yml" 2>/dev/null | head -n1); \
+        if [ -n "$$found" ]; then echo "$$found"; exit 0; fi; \
+        found=$$(find "$$dir" -maxdepth $(COMPOSE_SEARCH_DEPTH) -name "$(COMPOSE_BASE_NAME).yml" 2>/dev/null | while read f; do \
+            parent=$$(basename $$(dirname "$$f")); \
+            if [ "$$parent" = "$(STACK)" ]; then echo "$$f"; exit 0; fi; \
+        done | head -n1); \
+        if [ -n "$$found" ]; then echo "$$found"; exit 0; fi; \
+    done)
+endef
+
+COMPOSE_FILE = $(find_compose)
 COMPOSE_PROJECT := $(PROJECT_NAME)-$(STACK)
-COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE) -p $(COMPOSE_PROJECT)
+COMPOSE := docker compose --project-directory . -f $(COMPOSE_FILE) --env-file $(ENV_FILE) -p $(COMPOSE_PROJECT)
 
 service ?= atelier
-SERVICE_FLAG := $(if $(service),$(service),)
+SERVICE := $(if $(SERVICE),$(SERVICE),$(service))
+SERVICE_FLAG := $(if $(SERVICE),$(SERVICE),)
+
+.PHONY: _cache-stack
+_cache-stack:
+	@if [ -n "$(STACK)" ]; then echo "$(STACK)" > $(CACHE_FILE); fi
 
 PY ?= python3
 
@@ -50,7 +95,7 @@ PY ?= python3
 # ======================================================================================
 
 validate-stack:
-	@if [ ! -f "$(COMPOSE_FILE)" ]; then echo -e "$(RED)✖ Stack '$(STACK)' not found: $(COMPOSE_FILE)$(NC)"; exit 1; fi
+	@if [ -z "$(COMPOSE_FILE)" ] || [ ! -f "$(COMPOSE_FILE)" ]; then echo -e "$(RED)✖ Stack '$(STACK)' not found$(NC)"; echo -e "$(YELLOW)Available stacks:$(NC)"; { echo full; find infra services -maxdepth 3 -name "docker-compose.*.yml" 2>/dev/null | sed "s/.*docker-compose.//; s/.yml//"; find infra services -maxdepth 3 -name "docker-compose.yml" 2>/dev/null | xargs -r -n1 dirname | xargs -r -n1 basename; } | sort -u | sed "s/^/  - /"; exit 1; fi
 
 validate-service: validate-stack
 	@if ! $(COMPOSE) config --services 2>/dev/null | grep -q "^$(service)$$"; then echo -e "$(RED)✖ Service '$(service)' not found$(NC)"; $(COMPOSE) config --services 2>/dev/null | sed 's/^/  - /'; exit 1; fi
@@ -65,22 +110,22 @@ setup: env-check
 # CORE OPERATIONS (Docker)
 # ======================================================================================
 
-up: validate-service setup
+up: validate-service setup _cache-stack
 	@echo -e "$(BLUE)🚀 Starting stack: $(STACK)$(NC)"
 	@$(COMPOSE) up -d $(SERVICE_FLAG)
 	@echo -e "$(GREEN)✅ Stack running$(NC)"
 
-down: validate-stack
+down: validate-stack _cache-stack
 	@$(COMPOSE) down --remove-orphans
 	@echo -e "$(GREEN)✅ Stack stopped$(NC)"
 
-restart: validate-service
+restart: validate-service _cache-stack _cache-stack
 	@$(COMPOSE) restart $(SERVICE_FLAG)
 
-stop: validate-service
+stop: validate-service _cache-stack
 	@$(COMPOSE) stop $(SERVICE_FLAG)
 
-start: validate-service
+start: validate-service _cache-stack
 	@$(COMPOSE) start $(SERVICE_FLAG)
 
 reboot:
@@ -90,10 +135,10 @@ reboot:
 # BUILD & REBUILD
 # ======================================================================================
 
-build: validate-service
+build: validate-service _cache-stack
 	@$(COMPOSE) build $(SERVICE_FLAG)
 
-rebuild: validate-service
+rebuild: validate-service _cache-stack _cache-stack
 	@$(COMPOSE) build --no-cache $(SERVICE_FLAG)
 
 re: build restart
@@ -102,10 +147,10 @@ re: build restart
 # MONITORING
 # ======================================================================================
 
-logs: validate-service
+logs: validate-service _cache-stack
 	@$(COMPOSE) logs -f --tail=100 $(SERVICE_FLAG)
 
-ps status: validate-service
+ps status: validate-service _cache-stack
 	@$(COMPOSE) ps -a
 
 shell: validate-service
@@ -192,3 +237,11 @@ help:
 	@echo "  make run                       # bare metal, no Docker"
 	@echo "  make logs service=atelier"
 	@echo "  make ping"
+	@echo "  make up full/atelier             # substrate-style stack/service"
+
+# ======================================================================================
+# DUMMY TARGET (prevents "No rule to make target" errors for stack/service paths)
+# ======================================================================================
+
+%:
+	@if [ "$@" != "$(STACK)" ] && [ "$@" != "$(STACK)/$(SERVICE)" ] && [ "$@" != "$(SERVICE)" ]; then echo -e "$(RED)✖ No such target: $@$(NC)"; echo -e "$(YELLOW)Usage: make <target> [stack[/service]] — run make help$(NC)"; exit 1; fi

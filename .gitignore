@@ -6,3 +6,4 @@ files.zip
 .venv/
 backups/
 infra/env/.dev.env
+.make.cache
