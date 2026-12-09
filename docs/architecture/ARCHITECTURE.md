@@ -169,10 +169,15 @@ synchronous escape hatch for curl.
 
 ## Agent (P2 status)
 
-The tool registry (GET /api/tools) and board.read (GET /api/scene) exist. The
-tool-calling loop against AGENT_* is not built yet. Tools = command registry +
-board.read + image.describe/image.critique (VISION_*) + gen.run + layout.arrange
-+ board.search. Entry: POST /api/agent/run.
+Tool-calling loop built (services/agent/loop.py) against AGENT_*. 13 tools:
+command registry + board.read + board.search + image.describe/critique +
+layout.arrange. Cheap ops apply immediately (undoable, actor=agent); gen.run
+is intercepted as a proposal and never auto-spends. Runs persisted in
+agent_runs (goal, tool calls, results, tokens/cost). Entry: POST /api/agent/run
+{goal} returns {run, queued}; GET /api/agent/runs and /api/agent/runs/<id> for
+status. Agent cards carry meta.created_by=agent and meta.agent_run. Full
+propose-then-approve, background batches, cancel, and a run-log viewer are
+follow-ups.
 
 ## Verify
 

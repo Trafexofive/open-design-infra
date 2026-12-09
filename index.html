@@ -42,6 +42,7 @@ dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);bor
 dialog::backdrop{background:#0006}
 #pq{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;outline:0}
 #pl button{display:block;width:100%;text-align:left;border-radius:6px;margin-top:2px}#pl button:first-child{background:var(--bg)}
+#agent{width:min(520px,92vw)}#ag{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;outline:0;height:110px;resize:none}.ag{color:var(--acc);font-size:10px;padding:0 4px;cursor:default}
 </style>
 </head>
 <body>
@@ -53,6 +54,7 @@ dialog::backdrop{background:#0006}
 <input type="file" id="file" accept="image/*" hidden>
 <div id="stage"><div id="world"></div></div>
 <dialog id="pal"><input id="pq" placeholder="command…" autocomplete="off"><div id="pl"></div></dialog>
+<dialog id="agent"><textarea id="ag" placeholder="what should the agent do?"></textarea><div class="gr"><button id="agrun">Run</button><span id="agst"></span></div></dialog>
 <script>
 const $=s=>document.querySelector(s),stage=$('#stage'),world=$('#world');
 const GAR={tee:['Tee','<path d="M30 12h12q8 8 16 0h12l22 16-10 16-10-6v52H28V38l-10 6L8 28z"/>'],
@@ -80,7 +82,8 @@ function addFile(f,pos){if(!f||!f.type.startsWith('image/'))return;const im=new 
 async function add(type,data,w,h,title,pos){const c=toWorld(innerWidth/2,innerHeight/2),j=()=>Math.random()*30-15;const card={type,data,w,h,title:title||type,x:Math.round(pos?pos.x:c.x-w/2+j()),y:Math.round(pos?pos.y:c.y-h/2+j())};const res=await cmd('card.create',{card});card.id=res.id;S.items.push(card);mount(card);select(card.id);return card}
 function mount(it){
  const e=document.createElement('div');e.className='it';e.dataset.id=it.id;
- e.innerHTML='<div class="hd"><input class="ti"><span class="tools"></span><b class="x">×</b></div><div class="bd"></div><i class="rs"></i>';
+ const ab=(it.meta&&it.meta.created_by==='agent')?'<b class="ag" title="created by agent">⚙</b>':'';
+ e.innerHTML='<div class="hd"><input class="ti">'+ab+'<span class="tools"></span><b class="x">×</b></div><div class="bd"></div><i class="rs"></i>';
  const ti=e.querySelector('.ti');ti.value=it.title;ti.oninput=()=>{it.title=ti.value;save(it)};
  place(e,it);world.append(e);
  const bd=e.querySelector('.bd'),tl=e.querySelector('.tools'),d=it.data,B=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;tl.append(b);return b};
@@ -132,11 +135,19 @@ const mk={
  palette:()=>add('swatch',{c:['#1d1d22','#6b705c','#b08968','#e6ccb2','#f4efe6']},300,110,'palette'),
  image:()=>$('#file').click()
 };
-const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel!=null&&del(find(sel))],['Undo',undo],['Redo',redo],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}]];
+const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel!=null&&del(find(sel))],['Undo',undo],['Redo',redo],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['Ask agent…',openAgent]];
 const pal=$('#pal'),pq=$('#pq'),pl=$('#pl');
 function plist(){const q=pq.value.toLowerCase();pl.innerHTML='';CMDS.filter(c=>c[0].toLowerCase().includes(q)).forEach(c=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>{pal.close();c[1]()};pl.append(b)})}
 pq.oninput=plist;pq.onkeydown=e=>{if(e.key=='Enter'){const b=pl.querySelector('button');if(b)b.click()}};
 function openPal(){pq.value='';plist();pal.showModal();pq.focus()}
+const ad=$('#agent'),ag=$('#ag'),agrun=$('#agrun'),agst=$('#agst');
+function openAgent(){ag.value='';agst.textContent='';ad.showModal();ag.focus()}
+agrun.onclick=async()=>{const goal=ag.value.trim();if(!goal)return;agrun.disabled=true;agst.textContent='running…';
+ try{const r=await api('/api/agent/run',{method:'POST',headers:HEAD,body:JSON.stringify({goal})});const id=r.run,to=Date.now();
+  (async()=>{for(;;){await new Promise(w=>setTimeout(w,800));const st=await api('/api/agent/runs/'+id).catch(()=>null);
+   if(st&&st.status!=='running'){agst.textContent=(st.status==='done'?'done · ':'failed · ')+((st.summary||st.error)||'').slice(0,140);agrun.disabled=false;if(st.status==='done')load();return}
+   if(Date.now()-to>120000){agst.textContent='timed out';agrun.disabled=false;return}}})();
+ }catch(e){agst.textContent=e.message.slice(0,120);agrun.disabled=false}};
 document.addEventListener('click',e=>{const b=e.target.closest('#bar [data-k]');if(!b)return;const k=b.dataset.k;if(mk[k])mk[k]();if(k=='undo')undo();if(k=='redo')redo();if(k=='pal')openPal()});
 $('#file').onchange=e=>{const c=toWorld(innerWidth/2-140,innerHeight/2-140);addFile(e.target.files[0],c);e.target.value=''};
 addEventListener('paste',e=>{if(/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;for(const i of e.clipboardData.items)if(i.type.startsWith('image/'))addFile(i.getAsFile(),toWorld(innerWidth/2-140,innerHeight/2-140))});

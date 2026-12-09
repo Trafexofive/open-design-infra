@@ -68,6 +68,11 @@ class Store:
                 cost REAL DEFAULT 0, cache_hit INTEGER DEFAULT 0, parent TEXT
             );
             CREATE TABLE IF NOT EXISTS counters(key TEXT PRIMARY KEY, value INTEGER);
+            CREATE TABLE IF NOT EXISTS agent_runs(
+                id TEXT PRIMARY KEY, goal TEXT, actor TEXT, status TEXT,
+                created REAL, updated REAL, log TEXT, summary TEXT,
+                tokens INTEGER DEFAULT 0, cost REAL DEFAULT 0
+            );
             """
         )
 
@@ -354,6 +359,29 @@ class Store:
     def run_status(self, run_id):
         row = self.db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         return dict(row) if row else None
+
+    def agent_run_start(self, run_id, goal, actor):
+        self.db.execute(
+            "INSERT INTO agent_runs(id,goal,actor,status,created,updated,log,summary) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (run_id, goal, actor, "running", time.time(), time.time(), "[]", ""),
+        )
+        self.db.commit()
+
+    def agent_run_finish(self, run_id, log, summary, tokens=0, cost=0.0, status="done"):
+        self.db.execute(
+            "UPDATE agent_runs SET status=?, updated=?, log=?, summary=?, tokens=?, cost=? WHERE id=?",
+            (status, time.time(), json.dumps(log), summary, int(tokens), float(cost), run_id),
+        )
+        self.db.commit()
+
+    def agent_run_status(self, run_id):
+        row = self.db.execute("SELECT * FROM agent_runs WHERE id=?", (run_id,)).fetchone()
+        return dict(row) if row else None
+
+    def agent_runs(self, limit=50):
+        rows = self.db.execute("SELECT * FROM agent_runs ORDER BY created DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
 
     def runs(self, limit=50):
         rows = self.db.execute("SELECT * FROM runs ORDER BY created DESC LIMIT ?", (limit,)).fetchall()

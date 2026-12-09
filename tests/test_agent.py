@@ -1,0 +1,104 @@
+"""Tests for the agent tool-calling loop (no network: fake chat engine)."""
+
+import json
+import tempfile
+import unittest
+
+from services.agent import AgentLoop
+from services.store import Store
+
+
+class FakeChat:
+    def __init__(self, responses):
+        self.responses = list(responses)
+
+    def complete(self, messages, tools=None):
+        return self.responses.pop(0)
+
+
+def tool_response(name, args):
+    return {"message": {"role": "assistant", "content": None,
+                        "tool_calls": [{"id": "t1", "function": {"name": name, "arguments": json.dumps(args)}}]},
+            "finish_reason": "tool_calls", "usage": {}}
+
+
+def stop_response(text):
+    return {"message": {"role": "assistant", "content": text}, "finish_reason": "stop", "usage": {}}
+
+
+class AgentLoopTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.store = Store(data_dir=self.tmp)
+
+    def loop(self, chat):
+        return AgentLoop(self.store, chat, vision=None)
+
+    def test_creates_card_as_agent(self):
+        chat = FakeChat([
+            tool_response("board.read", {}),
+            tool_response("card.create", {"card": {"type": "note", "title": "agent note", "data": {"t": "hello"}}}),
+            stop_response("added a note"),
+        ])
+        result = self.loop(chat).run("add a note", actor="agent")
+        self.assertEqual(result["status"], "done")
+        self.assertEqual(result["summary"], "added a note")
+        cards = list(self.store.state["items"].values())
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[0]["meta"]["created_by"], "agent")
+        self.assertEqual(cards[0]["meta"]["agent_run"], result["run"])
+        run = self.store.agent_run_status(result["run"])
+        self.assertEqual(run["status"], "done")
+        self.assertEqual(run["goal"], "add a note")
+
+    def test_gen_run_is_gated(self):
+        chat = FakeChat([
+            tool_response("gen.run", {"prompt": "a jacket", "n": 1}),
+            stop_response("generation proposed, awaiting approval"),
+        ])
+        result = self.loop(chat).run("generate a jacket", actor="agent")
+        self.assertEqual(result["status"], "done")
+        # no spend: no run in the generation runs table
+        self.assertEqual(self.store.runs(), [])
+        # the proposal is visible in the agent run log
+        run = self.store.agent_run_status(result["run"])
+        log = json.loads(run["log"])
+        tool = [e for e in log if e.get("tool") == "gen.run"][0]
+        self.assertTrue(tool["result"]["proposed"])
+
+    def test_board_read_and_search(self):
+        self.store.apply("card.create", {"card": {"type": "note", "title": "fabric", "data": {"t": "linen"}}}, "human")
+        chat = FakeChat([
+            tool_response("board.read", {}),
+            tool_response("board.search", {"q": "linen"}),
+            stop_response("found linen"),
+        ])
+        result = self.loop(chat).run("find linen", actor="agent")
+        self.assertEqual(result["status"], "done")
+        run = self.store.agent_run_status(result["run"])
+        log = json.loads(run["log"])
+        search = [e for e in log if e.get("tool") == "board.search"][0]
+        self.assertEqual(search["result"]["count"], 1)
+
+    def test_layout_arrange(self):
+        a = self.store.apply("card.create", {"card": {"type": "note", "x": 500, "y": 500}}, "human")["result"]["id"]
+        b = self.store.apply("card.create", {"card": {"type": "note", "x": 900, "y": 900}}, "human")["result"]["id"]
+        chat = FakeChat([
+            tool_response("layout.arrange", {"ids": [a, b], "cols": 2, "gap": 24}),
+            stop_response("arranged"),
+        ])
+        self.loop(chat).run("arrange the board", actor="agent")
+        self.assertEqual(self.store.state["items"][a]["x"], 0.0)
+        self.assertEqual(self.store.state["items"][b]["x"], 344.0)
+
+    def test_failed_run_records_error(self):
+        class Boom:
+            def complete(self, messages, tools=None):
+                raise RuntimeError("provider down")
+        result = self.loop(Boom()).run("do something", actor="agent")
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("provider down", result["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -81,3 +81,8 @@ opencode-go returns 403/1010 (Cloudflare) without a User-Agent and a
 400 MissingSessionID without x-opencode-session. Both are injected
 automatically for opencode.ai hosts. Why: discovered by live probe; without it
 every AGENT/VISION call against opencode-go fails.
+
+
+## 2026-12-08 — Agent loop built, gen.run gated at the loop
+
+The tool-calling loop (services/agent/loop.py) runs against AGENT_* with 13 tools (command registry + board.read + board.search + image.describe/critique + layout.arrange). Cheap board ops apply immediately as undoable events attributed to the agent; gen.run is intercepted as a proposal and never auto-spends — the human approves spend, which is the taste authority boundary. Runs persist to agent_runs (goal, tool calls, results, tokens/cost). Why: this is the harness spine the whole product hangs off; spend is the one thing the agent must never decide alone.

@@ -18,6 +18,7 @@ from .. import commands
 from ..commands import CommandError
 from ..config import CFG, ASSETS
 from ..generation import GenerationEngine, VisionEngine, AgentChat
+from ..agent import AgentLoop, tool_schemas as agent_tool_schemas
 from ..store import Store
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -31,16 +32,6 @@ def save_asset(raw, ext):
     return name
 
 
-def tool_schemas():
-    tools = []
-    for c in commands.catalog():
-        tools.append({"type": "function", "function": {
-            "name": c["name"], "description": c["description"], "parameters": c["schema"]}})
-    tools.append({"type": "function", "function": {
-        "name": "board.read",
-        "description": "Read a compact scene graph of the board (no image bytes).",
-        "parameters": {"type": "object", "properties": {}}}})
-    return tools
 
 
 class H(BaseHTTPRequestHandler):
@@ -49,6 +40,7 @@ class H(BaseHTTPRequestHandler):
     vision = None
     agent = None
     engine = None
+    agent_loop = None
 
     def log_message(self, *a):
         pass
@@ -119,7 +111,12 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/commands":
             return self._json(200, {"commands": commands.catalog()})
         if path == "/api/tools":
-            return self._json(200, {"tools": tool_schemas()})
+            return self._json(200, {"tools": agent_tool_schemas()})
+        if path == "/api/agent/runs":
+            return self._json(200, {"runs": self.store.agent_runs()})
+        if path.startswith("/api/agent/runs/"):
+            run = self.store.agent_run_status(path[len("/api/agent/runs/"):])
+            return self._json(200 if run else 404, run or {"error": "no such run"})
         if path == "/api/runs":
             return self._json(200, {"runs": self.store.runs()})
         if path.startswith("/api/runs/"):
@@ -150,7 +147,7 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/vision":
             return self._vision()
         if path == "/api/agent/run":
-            return self._json(501, {"error": "agent loop lands in P2"})
+            return self._agent_run()
         self._json(404, {"error": "not found"})
 
     def _cmd(self):
@@ -192,6 +189,21 @@ class H(BaseHTTPRequestHandler):
             return self._json(200, {"text": text, "usage": usage})
         except Exception as e:
             return self._json(502, {"error": str(e)[:400]})
+
+    def _agent_run(self):
+        try:
+            q = json.loads(self._read_body() or b"{}")
+        except ValueError:
+            return self._json(400, {"error": "bad json"})
+        goal = (q.get("goal") or q.get("prompt") or "").strip()
+        if not goal:
+            return self._json(400, {"error": "goal required"})
+        actor = (q.get("actor") or "agent").strip()[:32] or "agent"
+        if self.agent_loop is None:
+            return self._json(503, {"error": "agent loop not configured"})
+        run_id = uuid.uuid4().hex[:12]
+        self.store.pool.submit(self.agent_loop.run, goal, actor, run_id)
+        return self._json(200, {"run": run_id, "status": "queued"})
 
     # ---- SSE --------------------------------------------------------------
     def _events(self):
@@ -241,6 +253,7 @@ def main():
     H.engine = engine
     H.vision = VisionEngine(CFG)
     H.agent = AgentChat(CFG)
+    H.agent_loop = AgentLoop(store, H.agent, H.vision)
     host, port = CFG.host, CFG.port
     print("atelier on http://%s:%d  imagegen=%s(%s) key=%s  agent=%s key=%s  vision=%s key=%s" % (
         host, port, CFG.imagegen.model, CFG.imagegen_mode, "set" if CFG.imagegen.key else "MISSING",
