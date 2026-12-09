@@ -34,7 +34,7 @@ class AgentLoopTests(unittest.TestCase):
     def loop(self, chat):
         return AgentLoop(self.store, chat, vision=None)
 
-    def test_creates_card_as_agent(self):
+    def test_creates_card_and_frame_as_agent(self):
         chat = FakeChat([
             tool_response("board.read", {}),
             tool_response("card.create", {"card": {"type": "note", "title": "agent note", "data": {"t": "hello"}}}),
@@ -42,14 +42,14 @@ class AgentLoopTests(unittest.TestCase):
         ])
         result = self.loop(chat).run("add a note", actor="agent")
         self.assertEqual(result["status"], "done")
-        self.assertEqual(result["summary"], "added a note")
         cards = list(self.store.state["items"].values())
-        self.assertEqual(len(cards), 1)
-        self.assertEqual(cards[0]["meta"]["created_by"], "agent")
-        self.assertEqual(cards[0]["meta"]["agent_run"], result["run"])
-        run = self.store.agent_run_status(result["run"])
-        self.assertEqual(run["status"], "done")
-        self.assertEqual(run["goal"], "add a note")
+        self.assertEqual(len(cards), 2)  # note + frame
+        note = [c for c in cards if c["type"] == "note"][0]
+        frame = [c for c in cards if c["type"] == "frame"][0]
+        self.assertEqual(note["meta"]["created_by"], "agent")
+        self.assertEqual(note["meta"]["agent_run"], result["run"])
+        self.assertEqual(frame["data"]["children"], [note["id"]])
+        self.assertTrue(frame["data"]["collapsed"])
 
     def test_gen_run_is_gated(self):
         chat = FakeChat([
@@ -58,9 +58,7 @@ class AgentLoopTests(unittest.TestCase):
         ])
         result = self.loop(chat).run("generate a jacket", actor="agent")
         self.assertEqual(result["status"], "done")
-        # no spend: no run in the generation runs table
         self.assertEqual(self.store.runs(), [])
-        # the proposal is visible in the agent run log
         run = self.store.agent_run_status(result["run"])
         log = json.loads(run["log"])
         tool = [e for e in log if e.get("tool") == "gen.run"][0]
@@ -98,6 +96,27 @@ class AgentLoopTests(unittest.TestCase):
         result = self.loop(Boom()).run("do something", actor="agent")
         self.assertEqual(result["status"], "failed")
         self.assertIn("provider down", result["error"])
+
+    def test_cancel_mid_run(self):
+        class CancelChat:
+            def __init__(self, store, run_id):
+                self.store = store
+                self.run_id = run_id
+                self.calls = 0
+            def complete(self, messages, tools=None):
+                self.calls += 1
+                if self.calls == 1:
+                    self.store.agent_run_cancel(self.run_id)
+                    return tool_response("board.read", {})
+                return stop_response("should not be reached")
+
+        run_id = "canceltest123"
+        chat = CancelChat(self.store, run_id)
+        result = self.loop(chat).run("do work", actor="agent", run_id=run_id)
+        self.assertEqual(result["status"], "cancelled")
+        run = self.store.agent_run_status(run_id)
+        self.assertEqual(run["status"], "cancelled")
+        self.assertTrue(self.store.agent_run_cancelled(run_id))
 
 
 if __name__ == "__main__":

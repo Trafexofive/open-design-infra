@@ -109,6 +109,9 @@ class AgentLoop:
         summary = ""
         try:
             for step in range(CFG.agent_max_steps):
+                if self.store.agent_run_cancelled(run_id):
+                    self.store.agent_run_finish(run_id, log, "cancelled", tokens, cost, "cancelled")
+                    return {"run": run_id, "status": "cancelled", "summary": "cancelled", "steps": len(log)}
                 resp = self.chat.complete(messages, tool_schemas())
                 usage = resp.get("usage") or {}
                 tokens += int(usage.get("total_tokens") or 0)
@@ -135,9 +138,24 @@ class AgentLoop:
         except Exception as e:
             self.store.agent_run_finish(run_id, log, str(e), tokens, cost, "failed")
             return {"run": run_id, "status": "failed", "error": str(e), "summary": str(e)}
+        self._make_frame(run_id, summary, actor)
         self.store.agent_run_finish(run_id, log, summary, tokens, cost)
         return {"run": run_id, "status": "done", "summary": summary,
                 "steps": len(log), "tokens": tokens, "cost": cost}
+
+    def _make_frame(self, run_id, summary, actor):
+        children = [cid for cid, c in self.store.state["items"].items()
+                    if (c.get("meta") or {}).get("agent_run") == run_id]
+        if not children:
+            return
+        items = self.store.state["items"]
+        xs = [items[cid]["x"] for cid in children]
+        ys = [items[cid]["y"] for cid in children]
+        x = min(xs) - 380 if min(xs) > 380 else min(xs)
+        frame = {"type": "frame", "x": x, "y": min(ys), "w": 360, "h": 120,
+                 "title": "agent run " + run_id[:6],
+                 "data": {"children": children, "collapsed": True, "summary": summary or ""}}
+        self.store.apply("card.create", {"card": frame}, actor=actor)
 
     def _execute(self, name, args, actor, run_id):
         if name == "board.read":

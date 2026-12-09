@@ -175,9 +175,11 @@ layout.arrange. Cheap ops apply immediately (undoable, actor=agent); gen.run
 is intercepted as a proposal and never auto-spends. Runs persisted in
 agent_runs (goal, tool calls, results, tokens/cost). Entry: POST /api/agent/run
 {goal} returns {run, queued}; GET /api/agent/runs and /api/agent/runs/<id> for
-status. Agent cards carry meta.created_by=agent and meta.agent_run. Full
-propose-then-approve, background batches, cancel, and a run-log viewer are
-follow-ups.
+status. Agent cards carry meta.created_by=agent and meta.agent_run; POST
+/api/agent/runs/<id>/cancel cancels a running loop; a collapsed frame card
+(data.children, data.collapsed) groups each run's created cards. The Ctrl+K
+dialog has Run/Cancel/Runs; the Runs dialog opens any run's full tool log.
+Remaining follow-ups: full propose-then-approve and batch gen frames.
 
 ## Verify
 

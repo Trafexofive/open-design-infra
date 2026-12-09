@@ -30,8 +30,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 - [x] Tool-calling loop against the `AGENT_*` endpoint
 - [x] Tools = command registry + `board.read` (compact scene graph, no base64) + `image.describe` / `image.critique` (via `VISION_*`) + `gen.run` + `layout.arrange` + `board.search`
 - [~] Autonomy: cheap ops apply immediately and are undoable; spend ops propose-then-approve with cost shown
-- [ ] Background batch runs land in a collapsed frame for later curation
-- [~] Agent presence on canvas: marked cards, live status, cancel, openable run log
+- [~] Background batch runs land in a collapsed frame for later curation
+- [x] Agent presence on canvas: marked cards, live status, cancel, openable run log
 - [x] Runs persisted (prompt, tool calls, results, tokens/cost)
 - [~] Taste signals read from the board (pin/kill, notes, palettes); never finalizes a spec without a human pin
 - [x] Entry points: prompt field in Ctrl+K, and `POST /api/agent/run` for external callers

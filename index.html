@@ -54,7 +54,8 @@ dialog::backdrop{background:#0006}
 <input type="file" id="file" accept="image/*" hidden>
 <div id="stage"><div id="world"></div></div>
 <dialog id="pal"><input id="pq" placeholder="command…" autocomplete="off"><div id="pl"></div></dialog>
-<dialog id="agent"><textarea id="ag" placeholder="what should the agent do?"></textarea><div class="gr"><button id="agrun">Run</button><span id="agst"></span></div></dialog>
+<dialog id="runs"><div id="runslist"></div></dialog>
+<dialog id="agent"><textarea id="ag" placeholder="what should the agent do?"></textarea><div class="gr"><button id="agrun">Run</button><button id="agcancel">Cancel</button><span id="agst"></span><button id="agruns">Runs</button></div></dialog>
 <script>
 const $=s=>document.querySelector(s),stage=$('#stage'),world=$('#world');
 const GAR={tee:['Tee','<path d="M30 12h12q8 8 16 0h12l22 16-10 16-10-6v52H28V38l-10 6L8 28z"/>'],
@@ -120,6 +121,22 @@ function mount(it){
    catch(err){st.textContent=err.message.slice(0,90);st.title=err.message;go.disabled=false}};
   row.append(n,m,go,st);bd.append(ta,row);
  }
+ if(it.type=='frame'){
+  bd.style.cssText='overflow:auto;padding:6px';
+  const body=document.createElement('div');bd.append(body);
+  const render=()=>{body.innerHTML='';
+   if(d.collapsed){
+    const s=document.createElement('div');s.style.cssText='color:var(--mut);cursor:pointer';
+    s.textContent=(d.summary||'')+' · '+(d.children||[]).length+' items · click to expand';
+    s.onclick=toggle;body.append(s);
+   }else{
+    (d.children||[]).forEach(cid=>{const c=find(cid);if(!c)return;const r=document.createElement('div');r.style.cssText='cursor:pointer;padding:2px 0';r.textContent=(c.title||c.type)+' · '+c.type;r.onclick=()=>select(cid);body.append(r)});
+   }
+  };
+  const tg=B('▸ expand',toggle);
+  function toggle(){d.collapsed=!d.collapsed;render();save(it);tg.textContent=d.collapsed?'▸ expand':'▾ collapse'}
+  render();
+ }
  e.querySelector('.x').onclick=()=>del(it);
 }
 function del(it){S.items=S.items.filter(i=>i.id!==it.id);const e=el$(it.id);if(e)e.remove();if(sel===it.id)sel=null;cmd('card.delete',{ids:[it.id]}).catch(()=>load())}
@@ -135,7 +152,7 @@ const mk={
  palette:()=>add('swatch',{c:['#1d1d22','#6b705c','#b08968','#e6ccb2','#f4efe6']},300,110,'palette'),
  image:()=>$('#file').click()
 };
-const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel!=null&&del(find(sel))],['Undo',undo],['Redo',redo],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['Ask agent…',openAgent]];
+const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel!=null&&del(find(sel))],['Undo',undo],['Redo',redo],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['Ask agent…',openAgent],['Agent runs…',openRuns]];
 const pal=$('#pal'),pq=$('#pq'),pl=$('#pl');
 function plist(){const q=pq.value.toLowerCase();pl.innerHTML='';CMDS.filter(c=>c[0].toLowerCase().includes(q)).forEach(c=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>{pal.close();c[1]()};pl.append(b)})}
 pq.oninput=plist;pq.onkeydown=e=>{if(e.key=='Enter'){const b=pl.querySelector('button');if(b)b.click()}};
@@ -148,6 +165,16 @@ agrun.onclick=async()=>{const goal=ag.value.trim();if(!goal)return;agrun.disable
    if(st&&st.status!=='running'){agst.textContent=(st.status==='done'?'done · ':'failed · ')+((st.summary||st.error)||'').slice(0,140);agrun.disabled=false;if(st.status==='done')load();return}
    if(Date.now()-to>120000){agst.textContent='timed out';agrun.disabled=false;return}}})();
  }catch(e){agst.textContent=e.message.slice(0,120);agrun.disabled=false}};
+const agcancel=$('#agcancel'),agruns=$('#agruns'),runsDlg=$('#runs'),runslist=$('#runslist');
+agcancel.onclick=async()=>{const j=await api('/api/agent/runs');const r=(j.runs||[]).find(x=>x.status==='running');if(r){await api('/api/agent/runs/'+r.id+'/cancel',{method:'POST',headers:HEAD});agst.textContent='cancelling…'}};
+agruns.onclick=openRuns;
+async function openRuns(){runsDlg.showModal();runslist.innerHTML='loading…';const j=await api('/api/agent/runs');runslist.innerHTML='';
+ j.runs.forEach(r=>{const d=document.createElement('div');d.className='r';
+  const ic=r.status==='done'?'✓':r.status==='failed'?'✗':r.status==='cancelled'?'⊘':'…';
+  d.textContent=ic+' '+(r.goal||'').slice(0,64);d.title=r.summary||'';
+  d.onclick=async()=>{const full=await api('/api/agent/runs/'+r.id);const pre=document.createElement('pre');pre.textContent=JSON.stringify(JSON.parse(full.log||'[]'),null,2);const old=d.querySelector('pre');if(old)old.remove();d.append(pre)};
+  runslist.append(d)});
+}
 document.addEventListener('click',e=>{const b=e.target.closest('#bar [data-k]');if(!b)return;const k=b.dataset.k;if(mk[k])mk[k]();if(k=='undo')undo();if(k=='redo')redo();if(k=='pal')openPal()});
 $('#file').onchange=e=>{const c=toWorld(innerWidth/2-140,innerHeight/2-140);addFile(e.target.files[0],c);e.target.value=''};
 addEventListener('paste',e=>{if(/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;for(const i of e.clipboardData.items)if(i.type.startsWith('image/'))addFile(i.getAsFile(),toWorld(innerWidth/2-140,innerHeight/2-140))});

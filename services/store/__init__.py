@@ -71,10 +71,15 @@ class Store:
             CREATE TABLE IF NOT EXISTS agent_runs(
                 id TEXT PRIMARY KEY, goal TEXT, actor TEXT, status TEXT,
                 created REAL, updated REAL, log TEXT, summary TEXT,
-                tokens INTEGER DEFAULT 0, cost REAL DEFAULT 0
+                tokens INTEGER DEFAULT 0, cost REAL DEFAULT 0, cancelled INTEGER DEFAULT 0
             );
             """
         )
+        try:
+            self.db.execute("ALTER TABLE agent_runs ADD COLUMN cancelled INTEGER DEFAULT 0")
+            self.db.commit()
+        except sqlite3.OperationalError:
+            pass
 
     def _load(self):
         count = self.db.execute("SELECT COUNT(*) c FROM events").fetchone()["c"]
@@ -378,6 +383,14 @@ class Store:
     def agent_run_status(self, run_id):
         row = self.db.execute("SELECT * FROM agent_runs WHERE id=?", (run_id,)).fetchone()
         return dict(row) if row else None
+
+    def agent_run_cancel(self, run_id):
+        self.db.execute("UPDATE agent_runs SET cancelled=1, updated=? WHERE id=?", (time.time(), run_id))
+        self.db.commit()
+
+    def agent_run_cancelled(self, run_id):
+        row = self.db.execute("SELECT cancelled FROM agent_runs WHERE id=?", (run_id,)).fetchone()
+        return bool(row and row[0])
 
     def agent_runs(self, limit=50):
         rows = self.db.execute("SELECT * FROM agent_runs ORDER BY created DESC LIMIT ?", (limit,)).fetchall()

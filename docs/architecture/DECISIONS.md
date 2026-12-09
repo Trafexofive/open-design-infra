@@ -86,3 +86,7 @@ every AGENT/VISION call against opencode-go fails.
 ## 2026-12-08 — Agent loop built, gen.run gated at the loop
 
 The tool-calling loop (services/agent/loop.py) runs against AGENT_* with 13 tools (command registry + board.read + board.search + image.describe/critique + layout.arrange). Cheap board ops apply immediately as undoable events attributed to the agent; gen.run is intercepted as a proposal and never auto-spends — the human approves spend, which is the taste authority boundary. Runs persist to agent_runs (goal, tool calls, results, tokens/cost). Why: this is the harness spine the whole product hangs off; spend is the one thing the agent must never decide alone.
+
+## 2026-12-08 — Cancel, frame cards, run-log viewer
+
+Agent runs can be cancelled mid-loop (cancelled flag checked each step; POST /api/agent/runs/<id>/cancel). Each run's created cards are grouped into a collapsed frame card (data.children, data.collapsed) so agent output lands in one curatable container instead of scattering. The Ctrl+K dialog gained Run/Cancel/Runs; the Runs dialog shows any run's full tool log. Why: these close the P2 'agent presence on canvas' requirement.

@@ -146,6 +146,9 @@ class H(BaseHTTPRequestHandler):
             return self._gen_sync()
         if path == "/api/vision":
             return self._vision()
+        if path.startswith("/api/agent/runs/") and path.endswith("/cancel"):
+            self.store.agent_run_cancel(path[len("/api/agent/runs/"):-len("/cancel")])
+            return self._json(200, {"ok": True})
         if path == "/api/agent/run":
             return self._agent_run()
         self._json(404, {"error": "not found"})

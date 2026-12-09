@@ -2,7 +2,7 @@
 
 import uuid
 
-CARD_TYPES = ("note", "image", "swatch", "garment", "sketch", "gen", "spec")
+CARD_TYPES = ("note", "image", "swatch", "garment", "sketch", "gen", "spec", "frame")
 CARD_MIN = (120, 80)
 DEFAULT_SIZE = {
     "note": (240, 180),
@@ -12,6 +12,7 @@ DEFAULT_SIZE = {
     "sketch": (320, 260),
     "gen": (340, 230),
     "spec": (460, 340),
+    "frame": (360, 120),
 }
 
 REGISTRY = {}
