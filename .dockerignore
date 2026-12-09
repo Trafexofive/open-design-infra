@@ -1,0 +1,10 @@
+.git
+data/
+.artifacts/
+__pycache__/
+*.pyc
+.venv/
+files.zip
+tests/
+docs/
+backups/

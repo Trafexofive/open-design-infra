@@ -5,7 +5,7 @@ import json
 import time
 
 from ._http import (ProviderError, _decode_b64, _extract_images, _image_to_bytes,
-                    _post, _refs_payload, _save)
+                    _post, _refs_payload, _save, _usage_cost)
 
 
 class GenerationEngine:

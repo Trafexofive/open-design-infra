@@ -1,0 +1,13 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY server.py index.html ./
+COPY services/ services/
+
+ENV ATELIER_HOST=0.0.0.0 ATELIER_PORT=8787 ATELIER_DATA=/data
+
+VOLUME /data
+EXPOSE 8787
+
+CMD ["python", "server.py"]
