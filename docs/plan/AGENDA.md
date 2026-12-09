@@ -61,11 +61,11 @@ Out of scope: full pattern-drafting CAD. Flats + measurements + notes is the tar
 
 ## P5 — Multi-board and ops
 
-- [ ] Board list/switcher, duplicate board
-- [ ] Import/export board as a single archive
-- [ ] Bearer-token auth via env
-- [ ] systemd unit + Nginx snippet in repo
-- [ ] SSE-safe Nginx config (`proxy_buffering off`)
+- [x] Board list/switcher, duplicate board
+- [x] Import/export board as a single archive
+- [x] Bearer-token auth via env
+- [x] systemd unit + Nginx snippet in repo
+- [x] SSE-safe Nginx config (`proxy_buffering off`)
 
 ## P6 — Later (do not start unprompted)
 

@@ -1,0 +1,14 @@
+[Unit]
+Description=atelier - infinite-canvas design workspace
+After=network.target
+
+[Service]
+User=atelier
+WorkingDirectory=/opt/atelier
+EnvironmentFile=/etc/atelier.env
+ExecStart=/usr/bin/python3 /opt/atelier/server.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
