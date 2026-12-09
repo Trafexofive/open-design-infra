@@ -88,7 +88,7 @@ _cache-stack:
 PY ?= python3
 
 .DEFAULT_GOAL := help
-.PHONY: help validate-stack validate-service env-check setup up down restart stop start reboot build rebuild re logs ps status shell health ping errors stats clean fclean run dev test check smoke backup curl-board curl-commands curl-scene curl-gen
+.PHONY: help validate-stack web-dev web-build validate-service env-check setup up down restart stop start reboot build rebuild re logs ps status shell health ping errors stats clean fclean run dev test check smoke backup curl-board curl-commands curl-scene curl-gen
 
 # ======================================================================================
 # VALIDATION HELPERS
@@ -193,9 +193,17 @@ test:
 check:
 	@$(PY) -m unittest discover -s tests
 	@$(PY) -c "import server"
+	@cd web && npm run build >/dev/null 2>&1 && echo "web build OK"
 
 smoke:
 	@bash scripts/smoke.sh $(PORT)
+
+web-dev:
+	@echo -e "$(BLUE)▶  web on http://localhost:3000 (API: $(PORT))$(NC)"
+	@cd web && npm run dev
+
+web-build:
+	@cd web && npm run build
 
 backup:
 	@mkdir -p backups; tar -C . -czf backups/atelier-data-$$(date +%F-%H%M).tgz data/ 2>/dev/null; echo -e "$(GREEN)✅ backup written$(NC)"

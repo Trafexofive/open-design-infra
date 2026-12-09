@@ -100,3 +100,11 @@ Out of scope: full pattern-drafting CAD. Flats + measurements + notes is the tar
 - [x] Template & fabric library (save/insert/delete; fabric kind)
 - [ ] Board templates / collections
 - [x] Color & palette tools (harmony modes + extract-from-image)
+
+## v2 — Next.js rebuild (in progress)
+
+- [x] Phase A: Next.js + TS + Zustand + design tokens; board loads via API/SSE; command palette; inspector
+- [ ] Phase B: real pattern editor (Bezier, seam allowance, notches, grainline, labels, on-fold)
+- [ ] Phase C: measurements + grading (size run / card set)
+- [ ] Phase D: export (print-at-scale PDF, SVG, DXF)
+- [ ] Phase E: marker/nesting + optional 3D
