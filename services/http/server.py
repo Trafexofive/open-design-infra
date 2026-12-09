@@ -19,7 +19,7 @@ from ..commands import CommandError
 from ..config import CFG, ASSETS
 from ..generation import GenerationEngine, VisionEngine, AgentChat
 from ..agent import AgentLoop, tool_schemas as agent_tool_schemas
-from ..store import Store
+from ..boards import Boards
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 NAME = re.compile(r"^[\w.-]+$")
@@ -36,11 +36,10 @@ def save_asset(raw, ext):
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    store = None
+    boards = None
     vision = None
     agent = None
     engine = None
-    agent_loop = None
 
     def log_message(self, *a):
         pass
@@ -67,6 +66,16 @@ class H(BaseHTTPRequestHandler):
     def _actor(self):
         actor = (self.headers.get("X-Atelier-Actor") or "human").strip()
         return re.sub(r"[^\w-]", "", actor)[:32] or "human"
+
+    def _board(self):
+        if "?" in self.path:
+            for kv in self.path.split("?", 1)[1].split("&"):
+                if kv.startswith("board="):
+                    return kv[6:]
+        return self.headers.get("X-Atelier-Board") or "main"
+
+    def _store(self):
+        return self.boards.get(self._board())
 
     def _authorized(self, path):
         if not CFG.token:
@@ -103,26 +112,32 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/config":
             return self._json(200, CFG.public())
         if path == "/api/board":
-            snap = self.store.snapshot()
-            snap["rev"] = self.store._max_rev()
+            snap = self._store().snapshot()
+            snap["rev"] = self._store()._max_rev()
             return self._json(200, snap)
+        if path == "/api/boards":
+            return self._json(200, {"boards": self.boards.list()})
+        if path.startswith("/api/boards/") and path.endswith("/export"):
+            bid = path[len("/api/boards/"):-len("/export")]
+            data = self.boards.export_json(bid)
+            return self._out(200, data, "application/json", {"Content-Disposition": "attachment"})
         if path == "/api/scene":
-            return self._json(200, self.store.scene_graph())
+            return self._json(200, self._store().scene_graph())
         if path == "/api/commands":
             return self._json(200, {"commands": commands.catalog()})
         if path == "/api/techpack":
-            return self._out(200, techpack.render(self.store), "text/html; charset=utf-8")
+            return self._out(200, techpack.render(self._store()), "text/html; charset=utf-8")
         if path == "/api/tools":
             return self._json(200, {"tools": agent_tool_schemas()})
         if path == "/api/agent/runs":
-            return self._json(200, {"runs": self.store.agent_runs()})
+            return self._json(200, {"runs": self._store().agent_runs()})
         if path.startswith("/api/agent/runs/"):
-            run = self.store.agent_run_status(path[len("/api/agent/runs/"):])
+            run = self._store().agent_run_status(path[len("/api/agent/runs/"):])
             return self._json(200 if run else 404, run or {"error": "no such run"})
         if path == "/api/runs":
-            return self._json(200, {"runs": self.store.runs()})
+            return self._json(200, {"runs": self._store().runs()})
         if path.startswith("/api/runs/"):
-            run = self.store.run_status(path[len("/api/runs/"):])
+            run = self._store().run_status(path[len("/api/runs/"):])
             return self._json(200 if run else 404, run or {"error": "no such run"})
         if path == "/api/events":
             return self._events()
@@ -132,6 +147,33 @@ class H(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def _post(self, path):
+        if path == "/api/boards":
+            try:
+                q = json.loads(self._read_body() or b"{}")
+            except ValueError:
+                return self._json(400, {"error": "bad json"})
+            name = self.boards.sanitize(q.get("name") or "new-board")
+            self.boards.get(name)
+            return self._json(200, {"board": name})
+        if path.startswith("/api/boards/") and path.endswith("/duplicate"):
+            bid = path[len("/api/boards/"):-len("/duplicate")]
+            return self._json(200, {"board": self.boards.duplicate(bid)})
+        if path.startswith("/api/boards/") and path.endswith("/archive"):
+            bid = path[len("/api/boards/"):-len("/archive")]
+            try:
+                return self._json(200, {"ok": self.boards.archive(bid)})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+        if path == "/api/boards/import":
+            try:
+                q = json.loads(self._read_body() or b"{}")
+            except ValueError:
+                return self._json(400, {"error": "bad json"})
+            try:
+                res = self.boards.import_json(q.get("archive") or q, q.get("target") or "main")
+                return self._json(200, res)
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
         if path == "/api/upload":
             ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}.get(
                 self.headers.get("Content-Type"))
@@ -141,15 +183,15 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/cmd":
             return self._cmd()
         if path == "/api/undo":
-            return self._json(200, self.store.undo(self._actor()))
+            return self._json(200, self._store().undo(self._actor()))
         if path == "/api/redo":
-            return self._json(200, self.store.redo(self._actor()))
+            return self._json(200, self._store().redo(self._actor()))
         if path == "/api/gen":
             return self._gen_sync()
         if path == "/api/vision":
             return self._vision()
         if path.startswith("/api/agent/runs/") and path.endswith("/cancel"):
-            self.store.agent_run_cancel(path[len("/api/agent/runs/"):-len("/cancel")])
+            self._store().agent_run_cancel(path[len("/api/agent/runs/"):-len("/cancel")])
             return self._json(200, {"ok": True})
         if path == "/api/agent/run":
             return self._agent_run()
@@ -162,7 +204,7 @@ class H(BaseHTTPRequestHandler):
             payload = req.get("payload") or req.get("args") or {}
             if not name:
                 return self._json(400, {"error": "type required"})
-            result = self.store.apply(name, payload, self._actor())
+            result = self._store().apply(name, payload, self._actor())
             return self._json(200, result)
         except CommandError as e:
             return self._json(e.code, {"error": str(e)})
@@ -178,7 +220,7 @@ class H(BaseHTTPRequestHandler):
             refs = [str(r) for r in (q.get("refs") or [])][:4]
             n = int(q.get("n") or 1)
             model = q.get("model")
-            res = self.store.generate_sync(prompt, refs, n, model, self._actor())
+            res = self._store().generate_sync(prompt, refs, n, model, self._actor())
             return self._json(200, res)
         except CommandError as e:
             return self._json(e.code, {"error": str(e)})
@@ -204,11 +246,11 @@ class H(BaseHTTPRequestHandler):
         if not goal:
             return self._json(400, {"error": "goal required"})
         actor = (q.get("actor") or "agent").strip()[:32] or "agent"
-        if self.agent_loop is None:
-            return self._json(503, {"error": "agent loop not configured"})
+        store = self._store()
+        loop = AgentLoop(store, self.agent, self.vision)
         run_id = uuid.uuid4().hex[:12]
-        self.store.pool.submit(self.agent_loop.run, goal, actor, run_id)
-        return self._json(200, {"run": run_id, "status": "queued"})
+        store.pool.submit(loop.run, goal, actor, run_id)
+        return self._json(200, {"run": run_id, "status": "queued", "board": self._board()})
 
     # ---- SSE --------------------------------------------------------------
     def _events(self):
@@ -227,10 +269,10 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Connection", "keep-alive")
         self.send_header("X-Accel-Buffering", "no")
         self.end_headers()
-        sub = self.store.subscribe()
+        sub = self._store().subscribe()
         self.connection.settimeout(15)
         try:
-            for ev in self.store.events_after(after):
+            for ev in self._store().events_after(after):
                 self._sse(ev)
             while True:
                 try:
@@ -243,7 +285,7 @@ class H(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, socket.timeout):
             pass
         finally:
-            self.store.unsubscribe(sub)
+            self._store().unsubscribe(sub)
 
     def _sse(self, ev):
         payload = json.dumps(ev).encode()
@@ -253,12 +295,10 @@ class H(BaseHTTPRequestHandler):
 
 def main():
     engine = GenerationEngine(CFG)
-    store = Store(engine=engine, seed=True)
-    H.store = store
+    H.boards = Boards(engine)
     H.engine = engine
     H.vision = VisionEngine(CFG)
     H.agent = AgentChat(CFG)
-    H.agent_loop = AgentLoop(store, H.agent, H.vision)
     host, port = CFG.host, CFG.port
     print("atelier on http://%s:%d  imagegen=%s(%s) key=%s  agent=%s key=%s  vision=%s key=%s" % (
         host, port, CFG.imagegen.model, CFG.imagegen_mode, "set" if CFG.imagegen.key else "MISSING",
