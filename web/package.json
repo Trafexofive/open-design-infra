@@ -9,6 +9,10 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@freesewing/brian": "^4.10.2",
+    "@freesewing/config": "^4.10.2",
+    "@freesewing/core": "^4.10.2",
+    "@freesewing/plugin-transform": "^4.10.2",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

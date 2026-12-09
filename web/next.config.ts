@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Freesewing is ESM with JSON import attributes — run it at runtime (Node), not through the bundler.
+  serverExternalPackages: ["@freesewing/core", "@freesewing/brian", "@freesewing/library", "@freesewing/core-plugins"],
   turbopack: {
     rules: {
       "*.css": {
