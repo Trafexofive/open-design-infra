@@ -39,13 +39,13 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 ## P3 — Curation tools
 
 - [x] Pin / kill on any card
-- [ ] Compare view (A/B, side by side, synced zoom)
+- [x] Compare view (A/B, side by side, synced zoom)
 - [ ] Variant strips
-- [ ] Re-roll and fork from a generated image (prefill gen card from stored provenance)
+- [x] Re-roll and fork from a generated image (prefill gen card from stored provenance)
 - [x] Multi-select, group move/delete
-- [ ] Snapping
-- [ ] Frames / sections
-- [ ] Minimap
+- [x] Snapping
+- [x] Frames / sections
+- [x] Minimap
 - [x] Board search (Ctrl+F)
 
 ## P4 — Spec and tech pack
