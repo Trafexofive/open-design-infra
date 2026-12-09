@@ -90,3 +90,13 @@ Out of scope: full pattern-drafting CAD. Flats + measurements + notes is the tar
 - Secrets via env only, never in board JSON or on disk.
 - The human owns taste. The agent proposes, the human pins.
 - Update `ARCHITECTURE.md` and `DECISIONS.md` as phases land.
+
+## P6 — Product surface (in progress)
+
+- [x] Dashboard / homescreen (workspace cards, quick actions, landing on load; Home key)
+- [x] Settings panel (generation defaults, accent color, provider/spend status; /api/settings persisted)
+- [x] Sewing schematic card + expandable pattern-piece editor (pieces, points, seam allowance, measurement grid)
+- [ ] Timeline / history panel (event log viewer)
+- [ ] Template & fabric library
+- [ ] Board templates / collections
+- [ ] Color & palette tools
