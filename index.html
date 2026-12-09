@@ -70,6 +70,12 @@ dialog::backdrop{background:#0006}
 #schem-svg{flex:1;background:#141418;cursor:crosshair;margin:12px;border:1px solid var(--line);border-radius:8px;touch-action:none}
 #schem-right{width:270px;border-left:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:6px;overflow:auto}
 #schem-right textarea{flex:1;min-height:110px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;font:12px inherit;resize:none}
+#history{width:min(560px,92vw);max-height:78vh;overflow:auto}#history h3{margin:0 0 8px}
+#history-list{display:flex;flex-direction:column;gap:2px}
+.hevt{display:flex;gap:10px;align-items:baseline;padding:4px 6px;border-bottom:1px solid var(--line);font-size:12px}
+.hevt-t{color:var(--mut);font-size:10px;min-width:70px}
+.hevt-a{color:var(--acc);min-width:52px}.hevt-a.ag{color:#d9b26f}
+.hevt-n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 <style>
 #cmp[hidden],#mm[hidden],#ctx[hidden],#schem[hidden],#home[hidden]{display:none!important}
@@ -110,6 +116,7 @@ dialog::backdrop{background:#0006}
 <div id="home" hidden><div class="homewrap"><h1>ATELIER</h1><p class="mut">workspaces</p><div id="home-boards" class="homeboards"></div><p class="mut">quick actions</p><div id="home-qa" class="homeqa"></div><button id="home-close">close → canvas</button></div></div>
 <dialog id="settings"><h3>Settings</h3><div class="ssec">Generation defaults</div><div id="set-gen"></div><div class="ssec">Providers & spend (env-only)</div><div id="set-prov"></div><div class="gr"><button id="set-close">Close</button></div></dialog>
 <div id="schem" hidden><div id="schem-bar"><input id="schem-title"><button id="schem-close">done</button></div><div id="schem-body"><div id="schem-list" class="schem-list"></div><svg id="schem-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg><div id="schem-right"><div class="ssec">measurement grid</div><textarea id="schem-grid" placeholder="measure | S | M | L"></textarea><div class="ssec">notes</div><textarea id="schem-notes" placeholder="seam allowances, grainline, notches…"></textarea></div></div></div>
+<dialog id="history"><h3>History</h3><div id="history-list"></div><div class="gr"><button id="history-close">Close</button></div></dialog>
 <script>
 const $=s=>document.querySelector(s),stage=$('#stage'),world=$('#world');
 const GAR={tee:['Tee','<path d="M30 12h12q8 8 16 0h12l22 16-10 16-10-6v52H28V38l-10 6L8 28z"/>'],
@@ -232,7 +239,7 @@ const mk={
  spec:()=>add('spec',{measurements:'',fabrics:'',trims:'',notes:''},460,340,'garment spec'),
  schematic:()=>add('schematic',{pieces:[],grid:'measure | S | M | L',notes:''},360,260,'sewing schematic')
 };
-const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel.size&&delMany([...sel])],['Undo',undo],['Redo',redo],['Fit view',fitView],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['New garment spec',mk.spec],['Sewing schematic',mk.schematic],['Settings',openSettings],['Home',openHome],['Export tech pack',()=>window.open('/api/techpack?board='+board,'_blank')],['Ask agent…',openAgent],['Agent runs…',openRuns],['Boards…',openBoards],['Batch generate…',openBatch],['Compare selected',compare],['Minimap',toggleMM]];
+const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel.size&&delMany([...sel])],['Undo',undo],['Redo',redo],['Fit view',fitView],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['New garment spec',mk.spec],['Sewing schematic',mk.schematic],['Settings',openSettings],['History',openHistory],['Home',openHome],['Export tech pack',()=>window.open('/api/techpack?board='+board,'_blank')],['Ask agent…',openAgent],['Agent runs…',openRuns],['Boards…',openBoards],['Batch generate…',openBatch],['Compare selected',compare],['Minimap',toggleMM]];
 const pal=$('#pal'),pq=$('#pq'),pl=$('#pl');
 function plist(){const q=pq.value.toLowerCase();pl.innerHTML='';CMDS.filter(c=>c[0].toLowerCase().includes(q)).forEach(c=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>{pal.close();c[1]()};pl.append(b)})}
 pq.oninput=plist;pq.onkeydown=e=>{if(e.key=='Enter'){const b=pl.querySelector('button');if(b)b.click()}};
@@ -433,6 +440,23 @@ $('#schem-svg').onpointerdown=ev=>{
 };
 $('#schem-svg').onpointermove=ev=>{if(!schemDrag)return;const pt=svgPt(ev);schemDrag.p.pts[schemDrag.idx]=[Math.round(pt[0]*10)/10,Math.round(pt[1]*10)/10];drawSchematic()};
 $('#schem-svg').onpointerup=ev=>{if(schemDrag){save(schemIt());schemDrag=null;return}if(schemAdd){const p=curPiece();p.pts.push([Math.round(schemAdd.pt[0]*10)/10,Math.round(schemAdd.pt[1]*10)/10]);save(schemIt());drawSchematic();schemAdd=null}};
+// ===================== TIMELINE / HISTORY =====================
+const histDlg=$('#history'),histList=$('#history-list');
+function openHistory(){histDlg.showModal();renderHistory()}
+async function renderHistory(){
+  histList.innerHTML='';
+  let evs=[];
+  try{evs=(await api('/api/history')).events||[]}catch(e){}
+  if(!evs.length){histList.innerHTML='<div class="mut">no events yet</div>';return}
+  evs.forEach(ev=>{
+    const r=document.createElement('div');r.className='hevt';
+    const when=new Date(ev.ts*1000).toLocaleTimeString();
+    const actor=ev.actor==='human'?'you':ev.actor;
+    r.innerHTML='<span class="hevt-t">'+when+'</span><span class="hevt-a '+ (ev.actor==='human'?'':'ag') +'">'+actor+'</span><span class="hevt-n">'+(ev.summary||ev.name)+'</span>';
+    histList.append(r);
+  });
+}
+$('#history-close').onclick=()=>histDlg.close();
 function connect(){if(es)es.close();es=new EventSource('/api/events?rev='+rev+'&board='+board);es.onmessage=e=>{try{const ev=JSON.parse(e.data);rev=Math.max(rev,ev.rev);if(ev.kind=='spend'||ev.actor!=='human'||ev.rev>myRev){clearTimeout(window._lt);window._lt=setTimeout(()=>{if(rev>myRev||ev.kind=='spend')load()},250)}}catch(_){}};es.onerror=()=>{if(es){es.close();es=null}setTimeout(connect,2000)}};(async()=>{try{cfg=await api('/api/config')}catch(e){}try{const pub=await api('/api/settings');const st=pub.settings||{};applyAccent(st.appearance&&st.appearance.accent||'#b08968')}catch(e){}await load();try{await refreshBoards()}catch(e){}connect();openHome()})();
 </script>
 </body>

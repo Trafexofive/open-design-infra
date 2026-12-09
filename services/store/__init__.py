@@ -256,6 +256,25 @@ class Store:
         self._publish(new_rev, actor, "redo", {"of": row["undo_of"]}, "redo")
         return {"ok": True, "rev": new_rev, "redid": row["undo_of"]}
 
+    def history(self, limit=120):
+        rows = self.db.execute(
+            "SELECT rev,ts,actor,name,payload FROM events ORDER BY rev DESC LIMIT ?", (limit,)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            try:
+                pl = json.loads(d.get("payload") or "{}")
+                card = pl.get("card") or {}
+                t = card.get("type") or ""
+                title = card.get("title") or ""
+                ids = pl.get("ids") or ([pl.get("id")] if pl.get("id") else [])
+                d["summary"] = (t + (": " + title if title else "")) or d.get("name")
+                d["ids"] = ids
+            except Exception:
+                d["summary"] = d.get("name")
+            d.pop("payload", None)
+            out.append(d)
+        return out
     def events_after(self, rev):
         rows = self.db.execute("SELECT rev,ts,actor,name,payload FROM events WHERE rev>? ORDER BY rev", (rev,)).fetchall()
         return [dict(r) for r in rows]

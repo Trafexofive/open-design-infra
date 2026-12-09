@@ -133,6 +133,8 @@ class H(BaseHTTPRequestHandler):
             bid = path[len("/api/boards/"):-len("/export")]
             data = self.boards.export_json(bid)
             return self._out(200, data.encode(), "application/json", {"Content-Disposition": "attachment; filename=board.json"})
+        if path == "/api/history":
+            return self._json(200, {"events": self._store().history()})
         if path == "/api/scene":
             return self._json(200, self._store().scene_graph())
         if path == "/api/commands":
