@@ -9,6 +9,8 @@ const { chromium } = require('playwright-core');
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#boardsel option', { state: 'attached', timeout: 8000 });
+  if (await page.$('#home:not([hidden])')) await page.click('#home-close');
+  await page.waitForTimeout(250);
   console.log('workspaces:', JSON.stringify(await page.$$eval('#boardsel option', os => os.map(o => o.textContent))));
   await page.keyboard.press('n');
   await page.waitForSelector('.it', { timeout: 5000 });

@@ -8,6 +8,8 @@ const { chromium } = require('playwright-core');
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#boardsel option', { state: 'attached', timeout: 8000 });
+  if (await page.$('#home:not([hidden])')) await page.click('#home-close');
+  await page.waitForTimeout(250);
   for (const k of ['flat', 'sketch', 'palette', 'gen']) { await page.click('[data-k="' + k + '"]'); await page.waitForTimeout(350); }
   console.log('cards after F/S/P/G:', await page.$$eval('.it', es => es.length));
   await page.mouse.click(1100, 700, { button: 'right' });

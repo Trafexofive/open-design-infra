@@ -49,9 +49,30 @@ dialog::backdrop{background:#0006}
 .tools{opacity:0;transition:opacity .15s}.it:hover .tools,.it.sel .tools{opacity:1}
 #pintray{position:fixed;left:14px;bottom:14px;z-index:99998;display:flex;gap:6px;align-items:end;max-width:70vw}#pintray img{width:72px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line);cursor:pointer;background:var(--panel)}#pintray img:hover{border-color:var(--acc)}
 #hint{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99997;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:999px;padding:7px 16px;color:var(--mut);cursor:pointer;backdrop-filter:blur(8px)}
+#home{position:fixed;inset:0;z-index:99999;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;overflow:auto}
+.homewrap{max-width:860px;width:92%;padding:32px}
+.homeboards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin:12px 0 24px}
+.bcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;cursor:pointer;transition:border-color .15s,transform .15s}
+.bcard:hover{border-color:var(--acc);transform:translateY(-2px)}
+.bcard .bn{font-size:15px}.bcard .bm{color:var(--mut);font-size:11px;margin-top:4px}
+.homeqa{display:flex;flex-wrap:wrap;gap:8px}.homeqa button{border:1px solid var(--line);border-radius:8px;padding:8px 14px}.homeqa button:hover{border-color:var(--acc)}
+#home-close{margin-top:24px;border:1px solid var(--line);border-radius:8px;padding:8px 16px}
+#settings{width:min(560px,92vw);max-height:84vh;overflow:auto}#settings h3{margin:0 0 6px}
+.ssec{color:var(--acc);font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin:14px 0 6px}
+.srow{display:flex;gap:8px;align-items:center;padding:4px 0}.srow span{flex:1;font-size:12px}.srow input{flex:1.4;min-width:0;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:12px inherit}.srow .mut{color:var(--mut)}
+#schem{position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;flex-direction:column}
+#schem-bar{display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+#schem-title{flex:1;min-width:0;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit}
+#schem-body{flex:1;display:flex;overflow:hidden}
+.schem-list{width:220px;border-right:1px solid var(--line);padding:10px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.spiece{display:flex;gap:4px;align-items:center;padding:4px;border:1px solid var(--line);border-radius:6px;cursor:pointer}.spiece.sel{border-color:var(--acc)}
+.spiece input{flex:1;min-width:0;width:0;background:var(--bg);color:var(--ink);border:none;font:11px inherit}.spiece input[type=color]{flex:0 0 22px;padding:0;height:22px}.spiece input[type=number]{flex:0 0 38px}
+#schem-svg{flex:1;background:#141418;cursor:crosshair;margin:12px;border:1px solid var(--line);border-radius:8px;touch-action:none}
+#schem-right{width:270px;border-left:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+#schem-right textarea{flex:1;min-height:110px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;font:12px inherit;resize:none}
 </style>
 <style>
-#cmp[hidden],#mm[hidden],#ctx[hidden]{display:none!important}
+#cmp[hidden],#mm[hidden],#ctx[hidden],#schem[hidden],#home[hidden]{display:none!important}
 #ctx{position:fixed;z-index:99999;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px;min-width:170px;box-shadow:0 8px 30px #0008}
 #ctx button{display:block;width:100%;text-align:left;border-radius:5px;padding:6px 10px}
 #ctx button:hover{background:var(--bg)}
@@ -72,7 +93,7 @@ dialog::backdrop{background:#0006}
 </head>
 <body>
 <div id="bar">
- <b>ATELIER<i id="sv"></i></b><select id="boardsel" title="Workspace (board)"></select><button id="boardbtn" title="Manage workspaces">⚙</button><span class="dv"></span>
+ <b id="logo">ATELIER<i id="sv"></i></b><select id="boardsel" title="Workspace (board)"></select><button id="boardbtn" title="Manage workspaces">⚙</button><span class="dv"></span>
  <button data-k="gen">Generate<kbd>G</kbd></button><button data-k="note">Note<kbd>N</kbd></button><button data-k="flat">Flat<kbd>F</kbd></button><button data-k="sketch">Sketch<kbd>S</kbd></button><button data-k="palette">Palette<kbd>P</kbd></button><button data-k="image">Image<kbd>I</kbd></button>
  <span class="dv"></span><button data-k="undo" title="Ctrl+Z">↶</button><button data-k="redo" title="Ctrl+Shift+Z">↷</button><button data-k="pal">Ctrl+K</button><span id="zl">100%</span>
 </div>
@@ -86,6 +107,9 @@ dialog::backdrop{background:#0006}
 <div id="cmp" hidden><div id="cmpbar"><button id="cmpclose">×</button><input id="cmpzoom" type="range" min="25" max="400" value="100"><span id="cmpzl">100%</span></div><div id="cmpp"></div></div>
 <dialog id="batch"><textarea id="batchp" placeholder="one prompt per line…"></textarea><div class="gr"><button id="batchrun">Generate batch</button><span id="batchst"></span></div></dialog>
 <dialog id="agent"><textarea id="ag" placeholder="what should the agent do?"></textarea><div class="gr"><button id="agrun">Run</button><button id="agcancel">Cancel</button><span id="agst"></span><button id="agruns">Runs</button></div></dialog>
+<div id="home" hidden><div class="homewrap"><h1>ATELIER</h1><p class="mut">workspaces</p><div id="home-boards" class="homeboards"></div><p class="mut">quick actions</p><div id="home-qa" class="homeqa"></div><button id="home-close">close → canvas</button></div></div>
+<dialog id="settings"><h3>Settings</h3><div class="ssec">Generation defaults</div><div id="set-gen"></div><div class="ssec">Providers & spend (env-only)</div><div id="set-prov"></div><div class="gr"><button id="set-close">Close</button></div></dialog>
+<div id="schem" hidden><div id="schem-bar"><input id="schem-title"><button id="schem-close">done</button></div><div id="schem-body"><div id="schem-list" class="schem-list"></div><svg id="schem-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg><div id="schem-right"><div class="ssec">measurement grid</div><textarea id="schem-grid" placeholder="measure | S | M | L"></textarea><div class="ssec">notes</div><textarea id="schem-notes" placeholder="seam allowances, grainline, notches…"></textarea></div></div></div>
 <script>
 const $=s=>document.querySelector(s),stage=$('#stage'),world=$('#world');
 const GAR={tee:['Tee','<path d="M30 12h12q8 8 16 0h12l22 16-10 16-10-6v52H28V38l-10 6L8 28z"/>'],
@@ -166,6 +190,14 @@ if(it.meta&&it.meta.proposed_by){const pr=document.createElement('div');pr.style
   sp('construction notes','notes',4);
   sp('panels - callout | description','panels',3);
  }
+ if(it.type=='schematic'){
+  bd.style.cssText='overflow:hidden;position:relative';
+  const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');sv.setAttribute('viewBox','0 0 100 100');sv.style.cssText='width:100%;height:100%';bd.append(sv);
+  const draw=()=>{sv.innerHTML='';(d.pieces||[]).forEach(p=>{if((p.pts||[]).length<2)return;const poly=document.createElementNS('http://www.w3.org/2000/svg','polygon');poly.setAttribute('points',p.pts.map(q=>q[0]+','+q[1]).join(' '));poly.setAttribute('fill',p.fabric||'#b08968');poly.setAttribute('stroke','#e8e6e1');poly.setAttribute('stroke-width',.6);sv.append(poly)})};
+  draw();
+  const cnt=document.createElement('div');cnt.style.cssText='position:absolute;top:6px;right:8px;color:var(--mut);font-size:10px';cnt.textContent=(d.pieces||[]).length+' pieces';bd.append(cnt);
+  B('edit',()=>openSchematic(it.id));
+ }
  if(it.type=='frame'){
   bd.style.cssText='overflow:auto;padding:6px';
   const body=document.createElement('div');bd.append(body);
@@ -197,9 +229,10 @@ const mk={
  sketch:()=>add('sketch',{s:[],pen:'#e8e6e1'},320,260,'sketch'),
  palette:()=>add('swatch',{c:['#1d1d22','#6b705c','#b08968','#e6ccb2','#f4efe6']},300,110,'palette'),
  image:()=>$('#file').click(),
- spec:()=>add('spec',{measurements:'',fabrics:'',trims:'',notes:''},460,340,'garment spec')
+ spec:()=>add('spec',{measurements:'',fabrics:'',trims:'',notes:''},460,340,'garment spec'),
+ schematic:()=>add('schematic',{pieces:[],grid:'measure | S | M | L',notes:''},360,260,'sewing schematic')
 };
-const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel.size&&delMany([...sel])],['Undo',undo],['Redo',redo],['Fit view',fitView],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['New garment spec',mk.spec],['Export tech pack',()=>window.open('/api/techpack?board='+board,'_blank')],['Ask agent…',openAgent],['Agent runs…',openRuns],['Boards…',openBoards],['Batch generate…',openBatch],['Compare selected',compare],['Minimap',toggleMM]];
+const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel.size&&delMany([...sel])],['Undo',undo],['Redo',redo],['Fit view',fitView],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['New garment spec',mk.spec],['Sewing schematic',mk.schematic],['Settings',openSettings],['Home',openHome],['Export tech pack',()=>window.open('/api/techpack?board='+board,'_blank')],['Ask agent…',openAgent],['Agent runs…',openRuns],['Boards…',openBoards],['Batch generate…',openBatch],['Compare selected',compare],['Minimap',toggleMM]];
 const pal=$('#pal'),pq=$('#pq'),pl=$('#pl');
 function plist(){const q=pq.value.toLowerCase();pl.innerHTML='';CMDS.filter(c=>c[0].toLowerCase().includes(q)).forEach(c=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>{pal.close();c[1]()};pl.append(b)})}
 pq.oninput=plist;pq.onkeydown=e=>{if(e.key=='Enter'){const b=pl.querySelector('button');if(b)b.click()}};
@@ -262,7 +295,8 @@ addEventListener('keydown',e=>{
  if(c||e.altKey)return;
  if(k=='delete'||k=='backspace'){if(sel.size)delMany([...sel])}
  else if(k=='0'){e.preventDefault();fitView()}
- else if(k=='m'){e.preventDefault();toggleMM()}
+ else if(k=='home'){e.preventDefault();openHome()}
+  else if(k=='m'){e.preventDefault();toggleMM()}
  else{const m={g:'gen',n:'note',f:'flat',s:'sketch',p:'palette',i:'image'}[k];if(m){e.preventDefault();mk[m]()}}});
 async function forkGen(it,rerun){const g=(it.meta&&it.meta.gen)||{};const c=await add('gen',{p:g.prompt||'',n:1,m:g.model||''},340,230,'fork',{x:it.x+it.w+24,y:it.y});if(rerun&&g.prompt){cmd('gen.run',{prompt:g.prompt,n:1,model:g.model||'',parent:c.id,place:{x:c.x+c.w+24,y:c.y}}).catch(e=>alert(e.message))}return c}
 const mm=$('#mm');
@@ -302,7 +336,104 @@ document.addEventListener('click',e=>{if(!e.target.closest('#ctx'))closeCtx()});
 stage.addEventListener('contextmenu',e=>{e.preventDefault();const el=e.target.closest('.it');const it=el&&find(el.dataset.id);if(!it){const w=toWorld(e.clientX,e.clientY);openCtx(e.clientX,e.clientY,[['New note here',()=>add('note',{t:''},240,180,'note',w)],['New spec here',()=>add('spec',{measurements:'',fabrics:'',trims:'',notes:''},460,340,'garment spec',w)]]);return}select(it.id);const items=[['Duplicate',dup],['Delete',()=>delMany([...sel])]];items.push([it.meta&&it.meta.pinned?'Unpin':'Pin',()=>{it.meta=it.meta||{};it.meta.pinned=!it.meta.pinned;save(it)}],[it.meta&&it.meta.killed?'Un-kill':'Kill',()=>{it.meta=it.meta||{};it.meta.killed=!it.meta.killed;save(it)}]);if(it.type==='image'){items.push(['Generate variant',async()=>{it.data.ref=1;save(it);const c=await add('gen',{p:'',n:2,m:''},340,230,'variant',{x:it.x+it.w+24,y:it.y});const ta=el$(c.id)&&el$(c.id).querySelector('textarea');if(ta)ta.focus()}],['Open',()=>window.open(it.data.src,'_blank')]);if(it.meta&&it.meta.gen){items.push(['Fork from provenance',()=>forkGen(it,false)],['Re-roll',()=>forkGen(it,true)])}}openCtx(e.clientX,e.clientY,items)});
 stage.addEventListener('dblclick',e=>{const el=e.target.closest('.it');if(el&&e.target.closest('.hd')&&!e.target.closest('button,select,textarea')){const it=find(el.dataset.id);if(it)zoomTo(it);return}if(!el){const w=toWorld(e.clientX,e.clientY);add('note',{t:''},240,180,'note',w)}});
 
-function connect(){if(es)es.close();es=new EventSource('/api/events?rev='+rev+'&board='+board);es.onmessage=e=>{try{const ev=JSON.parse(e.data);rev=Math.max(rev,ev.rev);if(ev.kind=='spend'||ev.actor!=='human'||ev.rev>myRev){clearTimeout(window._lt);window._lt=setTimeout(()=>{if(rev>myRev||ev.kind=='spend')load()},250)}}catch(_){}};es.onerror=()=>{if(es){es.close();es=null}setTimeout(connect,2000)}};(async()=>{try{cfg=await api('/api/config')}catch(e){}await load();try{await refreshBoards()}catch(e){}connect()})();
+// ===================== DASHBOARD / HOME =====================
+const home=$('#home');
+function openHome(){home.hidden=false;renderHome()}
+function closeHome(){home.hidden=true}
+async function renderHome(){
+  const bs=(await api('/api/boards')).boards||[];
+  const ws=$('#home-boards');ws.innerHTML='';
+  bs.forEach(b=>{const c=document.createElement('div');c.className='bcard';
+    const nm=document.createElement('div');nm.className='bn';nm.textContent=b.name;
+    const meta=document.createElement('div');meta.className='bm';meta.textContent=b.cards+' cards'+(b.main?' · main':'');
+    c.append(nm,meta);c.onclick=()=>{switchBoard(b.id);closeHome()};ws.append(c)});
+  const qa=$('#home-qa');qa.innerHTML='';
+  [['Generate',mk.gen],['Note',mk.note],['Garment flat',mk.flat],['Sketch',mk.sketch],['Palette',mk.palette],['Schematic',mk.schematic],['Spec',mk.spec],['Ask agent…',openAgent],['Settings',openSettings],['Export tech pack',()=>window.open('/api/techpack?board='+board,'_blank')]].forEach(([t,f])=>{
+    const b=document.createElement('button');b.textContent=t;b.onclick=()=>{closeHome();f()};qa.append(b)});
+}
+$('#home-close').onclick=closeHome;
+const logo=$('#logo');if(logo)logo.onclick=()=>openHome();
+
+// ===================== SETTINGS =====================
+const setDlg=$('#settings');
+function openSettings(){setDlg.showModal();renderSettings()}
+async function renderSettings(){
+  const pub=await api('/api/settings');const st=pub.settings||{},prov=pub.provider||{};
+  const gen=$('#set-gen');gen.innerHTML='';
+  const row=(label,val,type)=>{const d=document.createElement('div');d.className='srow';
+    const l=document.createElement('span');l.textContent=label;const v=document.createElement('input');
+    if(type)v.type=type;v.value=val===undefined?'':val;d.append(l,v);gen.append(d);return v};
+  const model=row('Default image model',st.generation.model||prov.imagegen.model||'');model.placeholder=prov.imagegen.model||'';
+  const size=row('Image size',st.generation.size);
+  const n=row('Variants per gen',st.generation.n,'number');
+  const accent=row('Accent color',st.appearance.accent,'color');
+  const saveBtn=document.createElement('button');saveBtn.textContent='Save';
+  saveBtn.onclick=async()=>{await api('/api/settings',{method:'POST',headers:HEAD,body:JSON.stringify({settings:{generation:{model:model.value,size:size.value,n:+n.value||1},appearance:{accent:accent.value,theme:st.appearance.theme}}})});applyAccent(accent.value);saveBtn.textContent='Saved ✓';setTimeout(()=>saveBtn.textContent='Save',1500)};
+  gen.append(saveBtn);
+  const ps=$('#set-prov');ps.innerHTML='';
+  ['agent','vision','imagegen'].forEach(k=>{const p=prov[k]||{};const d=document.createElement('div');d.className='srow';
+    d.innerHTML='<span>'+k+'</span><span class="mut">'+(p.key?'key ✓':'no key')+' · '+(p.model||'')+'</span>';ps.append(d)});
+  const sp=prov.spend||{};const ds=document.createElement('div');ds.className='srow';
+  ds.innerHTML='<span>spend caps (env)</span><span class="mut">'+sp.max_per_run+'/run · '+sp.max_calls_per_day+'/day · $'+sp.max_spend_per_day+'/day</span>';ps.append(ds);
+}
+$('#set-close').onclick=()=>setDlg.close();
+function applyAccent(c){document.documentElement.style.setProperty('--acc',c)}
+
+// ===================== SCHEMATIC EDITOR =====================
+const schem=$('#schem');
+let schemCur=null,schemSel=null,schemDrag=null,schemAdd=null;
+function schemIt(){return find(schemCur)}
+function openSchematic(id){schemCur=id;schemSel=null;renderSchematic();schem.hidden=false}
+function closeSchematic(){schem.hidden=true;schemCur=null}
+$('#schem-close').onclick=closeSchematic;
+$('#schem-title').oninput=()=>{const it=schemIt();if(it){it.title=$('#schem-title').value;save(it)}};
+function curPiece(){const it=schemIt();return it&&(it.data.pieces||[]).find(p=>p.id===schemSel)}
+function renderSchematic(){
+  const it=schemIt();if(!it)return;const d=it.data;
+  d.pieces=d.pieces||[];d.grid=d.grid||'';d.notes=d.notes||'';
+  $('#schem-title').value=it.title;
+  const list=$('#schem-list');list.innerHTML='';
+  d.pieces.forEach(p=>{
+    const row=document.createElement('div');row.className='spiece'+(schemSel===p.id?' sel':'');
+    row.onclick=()=>{schemSel=p.id;renderSchematic()};
+    const nm=document.createElement('input');nm.value=p.name||'';nm.placeholder='name';nm.onclick=e=>e.stopPropagation();nm.oninput=()=>{p.name=nm.value;save(it)};
+    const fab=document.createElement('input');fab.type='color';fab.value=p.fabric||'#b08968';fab.oninput=()=>{p.fabric=fab.value;save(it);drawSchematic()};
+    const seam=document.createElement('input');seam.type='number';seam.value=p.seam||0;seam.title='seam cm';seam.oninput=()=>{p.seam=+seam.value;save(it);drawSchematic()};
+    const del=document.createElement('button');del.textContent='×';del.onclick=e=>{e.stopPropagation();d.pieces=d.pieces.filter(x=>x.id!==p.id);schemSel=null;save(it);renderSchematic()};
+    row.append(nm,fab,seam,del);list.append(row);
+  });
+  const addBtn=document.createElement('button');addBtn.textContent='+ piece';addBtn.onclick=()=>{const p={id:'p'+Math.random().toString(36).slice(2,8),name:'piece '+(d.pieces.length+1),fabric:'#b08968',seam:1,pts:[]};d.pieces.push(p);schemSel=p.id;save(it);renderSchematic()};
+  list.append(addBtn);
+  const g=$('#schem-grid');g.value=d.grid;g.oninput=()=>{d.grid=g.value;save(it)};
+  const nn=$('#schem-notes');nn.value=d.notes||'';nn.oninput=()=>{d.notes=nn.value;save(it)};
+  drawSchematic();
+}
+function drawSchematic(){
+  const it=schemIt();if(!it)return;const d=it.data;const svg=$('#schem-svg');svg.innerHTML='';
+  for(let i=10;i<100;i+=10){
+    let l=document.createElementNS('http://www.w3.org/2000/svg','line');l.setAttribute('x1',i);l.setAttribute('y1',0);l.setAttribute('x2',i);l.setAttribute('y2',100);l.setAttribute('stroke','#26262c');l.setAttribute('stroke-width',.25);svg.append(l);
+    l=document.createElementNS('http://www.w3.org/2000/svg','line');l.setAttribute('x1',0);l.setAttribute('y1',i);l.setAttribute('x2',100);l.setAttribute('y2',i);l.setAttribute('stroke','#26262c');l.setAttribute('stroke-width',.25);svg.append(l);
+  }
+  (d.pieces||[]).forEach(p=>{
+    if((p.pts||[]).length<2)return;
+    const pts=p.pts.map(q=>q[0]+','+q[1]).join(' ');
+    const cx=p.pts.reduce((a,q)=>a+q[0],0)/p.pts.length,cy=p.pts.reduce((a,q)=>a+q[1],0)/p.pts.length;
+    const seamPts=p.pts.map(q=>[cx+(q[0]-cx)*(1+(p.seam||0)/25),cy+(q[1]-cy)*(1+(p.seam||0)/25)]).map(q=>q[0]+','+q[1]).join(' ');
+    const g=document.createElementNS('http://www.w3.org/2000/svg','g');
+    const outer=document.createElementNS('http://www.w3.org/2000/svg','polygon');outer.setAttribute('points',seamPts);outer.setAttribute('fill',p.fabric);outer.setAttribute('stroke','#888');outer.setAttribute('stroke-dasharray','2,2');outer.setAttribute('stroke-width',.4);g.append(outer);
+    const poly=document.createElementNS('http://www.w3.org/2000/svg','polygon');poly.setAttribute('points',pts);poly.setAttribute('fill',p.fabric);poly.setAttribute('stroke','#e8e6e1');poly.setAttribute('stroke-width',.7);g.append(poly);
+    p.pts.forEach((q,i)=>{const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx',q[0]);c.setAttribute('cy',q[1]);c.setAttribute('r',1.1);c.setAttribute('fill',schemSel===p.id?'#fff':'#999');c.dataset.piece=p.id;c.dataset.idx=i;c.style.cursor='move';g.append(c)});
+    svg.append(g);
+  });
+}
+function svgPt(ev){const svg=$('#schem-svg');const pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;const m=svg.getScreenCTM();if(!m)return[0,0];const p=pt.matrixTransform(m.inverse());return[Math.max(0,Math.min(100,p.x)),Math.max(0,Math.min(100,p.y))]}
+$('#schem-svg').onpointerdown=ev=>{
+  if(ev.target.tagName==='circle'){const p=schemIt().data.pieces.find(x=>x.id===ev.target.dataset.piece);schemDrag={p:p,idx:+ev.target.dataset.idx};ev.target.setPointerCapture(ev.pointerId);return}
+  if(!curPiece())return;const pt=svgPt(ev);schemAdd={pt:pt};
+};
+$('#schem-svg').onpointermove=ev=>{if(!schemDrag)return;const pt=svgPt(ev);schemDrag.p.pts[schemDrag.idx]=[Math.round(pt[0]*10)/10,Math.round(pt[1]*10)/10];drawSchematic()};
+$('#schem-svg').onpointerup=ev=>{if(schemDrag){save(schemIt());schemDrag=null;return}if(schemAdd){const p=curPiece();p.pts.push([Math.round(schemAdd.pt[0]*10)/10,Math.round(schemAdd.pt[1]*10)/10]);save(schemIt());drawSchematic();schemAdd=null}};
+function connect(){if(es)es.close();es=new EventSource('/api/events?rev='+rev+'&board='+board);es.onmessage=e=>{try{const ev=JSON.parse(e.data);rev=Math.max(rev,ev.rev);if(ev.kind=='spend'||ev.actor!=='human'||ev.rev>myRev){clearTimeout(window._lt);window._lt=setTimeout(()=>{if(rev>myRev||ev.kind=='spend')load()},250)}}catch(_){}};es.onerror=()=>{if(es){es.close();es=null}setTimeout(connect,2000)}};(async()=>{try{cfg=await api('/api/config')}catch(e){}try{const pub=await api('/api/settings');const st=pub.settings||{};applyAccent(st.appearance&&st.appearance.accent||'#b08968')}catch(e){}await load();try{await refreshBoards()}catch(e){}connect();openHome()})();
 </script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 const { chromium } = require('playwright-core');
+const fs = require('fs');
 // Product-loop QA: toolbar conceal/reveal, Generate variant, pinned tray, zoom-to-card, fit (0).
 (async () => {
   const base = 'http://127.0.0.1:' + (process.env.ATELIER_PORT || 8807);
@@ -8,6 +9,10 @@ const { chromium } = require('playwright-core');
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#boardsel option', { state: 'attached', timeout: 8000 });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  fs.writeFileSync('/tmp/qa-img.png', png);
+  if (await page.$('#home:not([hidden])')) await page.click('#home-close');
+  await page.waitForTimeout(250);
   await page.waitForTimeout(600);
   const op0 = await page.$eval('#bar', e => getComputedStyle(e).opacity);
   console.log('toolbar opacity at rest:', op0);

@@ -14,7 +14,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .. import commands, techpack
+from .. import commands, techpack, settings
 from ..commands import CommandError
 from ..config import CFG, ASSETS
 from ..generation import GenerationEngine, VisionEngine, AgentChat
@@ -121,6 +121,8 @@ class H(BaseHTTPRequestHandler):
             return self._out(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
         if path == "/api/config":
             return self._json(200, CFG.public())
+        if path == "/api/settings":
+            return self._json(200, settings.public())
         if path == "/api/board":
             snap = self._store().snapshot()
             snap["rev"] = self._store()._max_rev()
@@ -189,6 +191,13 @@ class H(BaseHTTPRequestHandler):
             if not ext:
                 return self._json(415, {"error": "png/jpeg/webp/gif only"})
             return self._json(200, {"url": "/assets/" + save_asset(self._read_body(), ext)})
+        if path == "/api/settings":
+            try:
+                q = json.loads(self._read_body() or b"{}")
+            except ValueError:
+                return self._json(400, {"error": "bad json"})
+            settings.update(q.get("settings") or q)
+            return self._json(200, settings.public())
         if path == "/api/cmd":
             return self._cmd()
         if path == "/api/undo":
