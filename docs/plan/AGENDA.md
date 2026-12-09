@@ -6,7 +6,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 
 ## P0 — Verify and harden generation
 
-- [!] Run `/api/gen` against a real key; fix parsing to match what the provider actually returns
+- [x] Run `/api/gen` against a real key; fix parsing to match what the provider actually returns (verified live: flash-lite-image, one image $0.0336, sidecar + cost recorded)
 - [x] Config switch: chat-modalities mode vs `/images/generations` mode
 - [x] Provenance sidecar per generated image (`assets/<id>.json`: prompt, model, refs, params, timestamp, parent gen card)
 - [x] Surface provider errors verbatim in the UI
@@ -29,18 +29,18 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 
 - [x] Tool-calling loop against the `AGENT_*` endpoint
 - [x] Tools = command registry + `board.read` (compact scene graph, no base64) + `image.describe` / `image.critique` (via `VISION_*`) + `gen.run` + `layout.arrange` + `board.search`
-- [~] Autonomy: cheap ops apply immediately and are undoable; spend ops propose-then-approve with cost shown
-- [~] Background batch runs land in a collapsed frame for later curation
+- [x] Autonomy: cheap ops apply immediately and are undoable; spend ops propose-then-approve with cost shown (est. from last run of same model)
+- [x] Background batch runs land in a collapsed frame for later curation (gen.batch + Batch generate dialog)
 - [x] Agent presence on canvas: marked cards, live status, cancel, openable run log
 - [x] Runs persisted (prompt, tool calls, results, tokens/cost)
-- [~] Taste signals read from the board (pin/kill, notes, palettes); never finalizes a spec without a human pin
+- [x] Taste signals read from the board (pin/kill, notes, palettes via board.read + system prompt); never finalizes a spec without a human pin (prompt-enforced)
 - [x] Entry points: prompt field in Ctrl+K, and `POST /api/agent/run` for external callers
 
 ## P3 — Curation tools
 
 - [x] Pin / kill on any card
 - [x] Compare view (A/B, side by side, synced zoom)
-- [ ] Variant strips
+- [x] Variant strips (frame cards show image-child thumbnails when expanded)
 - [x] Re-roll and fork from a generated image (prefill gen card from stored provenance)
 - [x] Multi-select, group move/delete
 - [x] Snapping
@@ -50,11 +50,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 
 ## P4 — Spec and tech pack
 
-- [ ] Measurement table with size grading
-- [ ] Fabric / trim BOM with yardage
-- [ ] Construction notes
-- [ ] Front/back flats with panel callouts
-- [ ] Server-side print-clean HTML/PDF tech pack (chosen flats, references, palette, measurements, notes)
+- [x] Measurement table with size grading (spec card + tech pack)
+- [x] Fabric / trim BOM with yardage (spec card + tech pack)
+- [x] Construction notes (spec card + tech pack)
+- [x] Front/back flats with panel callouts (garment flip view; spec panels list in tech pack)
+- [x] Server-side print-clean HTML tech pack (chosen flats, references, palette, measurements, notes)
 - [ ] First real prototype handed to the sewer
 
 Out of scope: full pattern-drafting CAD. Flats + measurements + notes is the target.

@@ -2,134 +2,120 @@
 
 Self-hosted infinite-canvas design workspace and agent harness for a bespoke clothing brand. Sketch, generate, curate, then ship a spec to the sewer.
 
-No cloud, no framework, no build step. Stdlib Python backend, vanilla JS frontend, boards stored as plain files.
+No cloud, no framework, no build step. Stdlib Python backend, vanilla JS frontend. Server-authoritative state: every mutation is a typed command appended to a SQLite event log; the UI, the agent, and curl all speak the same HTTP/JSON API.
 
-> Status: P0 blocked on image-provider balance, P1 complete (command bus, event log, SSE, tests), P2 started (tool registry + board.read). See docs/architecture/ and docs/plan/AGENDA.md.
+> Status: P0–P5 implemented and verified (47 unit tests + Playwright browser QA). Image generation verified live against OpenRouter (chat-modalities mode). See docs/plan/AGENDA.md and docs/architecture/.
 
 ## The loop
 
-## Docs
-
-Canonical reference: docs/architecture/ARCHITECTURE.md (data model, commands, event schema, config, endpoints) and docs/architecture/DECISIONS.md (what and why). Roadmap in docs/plan/AGENDA.md, git discipline in docs/process/GITFLOW.md.
-
-```
 reference / prompt → variants → curate → garment spec → tech pack → sewer
-```
 
-Generated images drive taste decisions. They are never the spec. The structured garment spec is the source of truth (planned, P4).
+Generated images drive taste decisions. They are never the spec. The structured garment spec card is the source of truth.
 
 ## Run
 
-```bash
-ATELIER_API_KEY=sk-or-... python server.py
-# → http://127.0.0.1:8787
-```
+    make run            # python3 server.py → http://127.0.0.1:8787
+    make test           # unit tests
+    make check          # tests + import + JS syntax
 
-Python 3 stdlib only. No venv or dependencies.
+Or with Docker: `OPENROUTER_API_KEY=... OPENCODE_GO_API_KEY=... docker compose up -d --build`
+
+Python 3 stdlib only. No venv or dependencies needed. Keys come from the environment only; set them in your shell or an env file (mode 600). Never commit them.
 
 | Env | Default | Purpose |
 |---|---|---|
-| `ATELIER_API_KEY` | none | Provider key. Generation is disabled without it. |
-| `ATELIER_BASE_URL` | `https://openrouter.ai/api/v1` | Any OpenAI-compatible base URL |
-| `ATELIER_MODEL` | `google/gemini-2.5-flash-image` | Default image model. Ids rot, so override per card in the UI. |
-| `ATELIER_HOST` | `127.0.0.1` | Bind address |
-| `ATELIER_PORT` | `8787` | Port |
-| `ATELIER_DATA` | `./data` | Board and asset storage |
+| `AGENT_BASE_URL` / `AGENT_API_KEY` / `AGENT_MODEL` | opencode.ai go endpoint / `OPENCODE_GO_API_KEY` / `deepseek-v4.1-flash` | Agent loop chat model |
+| `VISION_BASE_URL` / `VISION_API_KEY` / `VISION_MODEL` | opencode.ai go endpoint / `OPENCODE_GO_API_KEY` / `gemini-4-argon` | Image describe/critique |
+| `IMAGEGEN_BASE_URL` / `IMAGEGEN_API_KEY` / `IMAGEGEN_MODEL` | openrouter.ai / `OPENROUTER_API_KEY` / `google/gemini-3.1-flash-image` | Image generation |
+| `IMAGEGEN_MODE` | `chat` | `chat` (chat/completions + modalities) or `images` (/images/generations) |
+| `GEN_MAX_PER_RUN` / `GEN_MAX_CALLS_PER_DAY` / `GEN_MAX_SPEND_PER_DAY` | 4 / 120 / 0 (off) | Spend caps |
+| `ATELIER_HOST` / `ATELIER_PORT` | 127.0.0.1 / 8787 | Bind |
+| `ATELIER_DATA` | ./data | Board and asset storage |
+| `ATELIER_TOKEN` | empty | Bearer token gate for /api/* (empty = open, localhost only) |
 
-Planned: separate `AGENT_*`, `VISION_*` and `IMAGEGEN_*` configs (base URL, key, model each).
+Each endpoint group also accepts `_TIMEOUT` and `_EXTRA_HEADERS` (JSON). opencode.ai hosts get an automatic `x-opencode-session` header.
 
 ## Data layout
 
-```
-data/
-  board.json        whole-board state (atomic writes)
-  assets/<id>.<ext> uploaded and generated images
-```
+    data/
+      atelier.db          event log (source of truth) + runs + counters
+      board.json          materialized snapshot of the main board
+      boards.json         workspace display names
+      boards/<id>/        extra workspaces (own atelier.db + board.json)
+      assets/<id>.<ext>   uploaded and generated images (+ <id>.json provenance sidecars)
+      gen_cache/<sha>.json  generation hash cache (identical calls are free)
 
-Back up `data/`. That is the whole workspace.
+Back up `data/` (or `make backup`). That is the whole workspace.
 
 ## Using it
 
-| Key | Action |
+| Key / gesture | Action |
 |---|---|
-| `G` | Generate card |
-| `N` | Note |
-| `F` | Garment flat (tee, hoodie, trousers, jacket) |
-| `S` | Sketch |
-| `P` | Color palette |
-| `I` | Add image (also paste or drop) |
-| `Ctrl+K` | Command palette |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
-| `Ctrl+D` | Duplicate selected |
-| `Del` | Delete selected |
-| Wheel / drag empty space | Zoom / pan |
+| G / N / F / S / P / I | Generate card / Note / Garment flat / Sketch / Palette / Image (also paste or drop) |
+| Ctrl+K | Command palette (incl. Ask agent…, Boards…, Batch generate…, Export tech pack) |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo (server-side, per actor) |
+| Ctrl+D / Del | Duplicate selected / Delete selected |
+| Ctrl+F | Search (dims non-matching cards) |
+| M | Toggle minimap |
+| Shift+click | Multi-select; drag a selected header moves the group |
+| Right-click card / canvas | Card actions (duplicate, pin, kill, fork, re-roll) / create note or spec at that point |
+| Double-click empty canvas | New note there |
+| Wheel / drag empty space | Zoom (anchored at cursor) / pan. Cards snap to edges |
 
-**Reference workflow:**
-1. Add or generate an image card.
-2. Click **ref** in its header to mark it as a reference.
-3. Run a Generate card. All `ref` images are sent to the model as vision input.
+**Workspaces:** switch in the toolbar (top center) or manage (⚙): create, rename, duplicate, export (self-contained JSON archive), import, delete. Each board is isolated; assets are shared.
 
-**Sketch → img** and **Garment flat → img** render a card to a real image you can use as a reference. This is the path for "I draw it, the model renders it."
+**Reference workflow:** mark image cards **ref**, then run a Generate card — refs are sent to the image model as vision input. Generated images land right of the gen card with provenance (prompt/model/refs/run) stored; **fork** prefills a new gen card from provenance, **re-roll** re-runs it.
+
+**Agent:** Ctrl+K → "Ask agent…" → describe the goal. Cheap board ops apply immediately (undoable, cards marked ⚙ and grouped in a collapsed frame); image generation is proposed as a gen card with an estimated cost — a human clicks Generate to spend. Cancel anytime; "Agent runs…" shows the full tool log per run.
+
+**Sketch → img** and **Garment flat → img** render a card to a real image usable as a reference. This is the path for "I draw it, the model renders it."
+
+**Tech pack:** fill a garment spec card (measurements with grading, BOM, trims, construction notes, panel callouts), pin the chosen flats, then Ctrl+K → "Export tech pack" for a print-clean HTML page to hand to the sewer.
 
 ## HTTP API
 
-JSON over HTTP. The UI uses the same endpoints any other client would.
+JSON over HTTP. The UI, the agent, and curl share these endpoints. Board selection: `X-Atelier-Board` header or `?board=<id>`.
 
-| Method | Path | Body | Returns |
-|---|---|---|---|
-| GET | `/api/config` | none | `{model, key, base}` |
-| GET | `/api/board` | none | board JSON |
-| PUT | `/api/board` | board JSON | `{ok}` |
-| POST | `/api/upload` | raw bytes, `Content-Type: image/png\|jpeg\|webp` | `{url}` |
-| GET | `/assets/<name>` | none | image |
-| POST | `/api/gen` | `{prompt, refs:[filenames], n:1-4, model}` | `{assets:[urls], errors:[...]}` |
+| Method | Path | Returns |
+|---|---|---|
+| GET | / | index.html |
+| GET | /api/config | public endpoint config (no secrets) |
+| GET | /api/board | board snapshot {items, view, rev} |
+| GET | /api/scene | compact scene graph (agent board.read) |
+| GET | /api/commands | command registry with JSON schemas |
+| GET | /api/tools | commands + board tools as OpenAI tool schemas |
+| POST | /api/cmd {type, payload} | apply command → {rev, result} |
+| POST | /api/undo · /api/redo | {ok} |
+| GET | /api/events?rev=N | SSE event stream |
+| POST | /api/upload (raw image) | {url} |
+| POST | /api/gen {prompt, refs[], n, model} | synchronous generate (curl/testing) |
+| POST | /api/vision {assets[], prompt} | {text, usage} |
+| GET | /api/runs · /api/runs/<id> | generation runs |
+| POST | /api/agent/run {goal} | {run, queued}; GET /api/agent/runs[/<id>] for status/log; POST .../<id>/cancel |
+| GET/POST/PATCH/DELETE | /api/boards[/<id>[/duplicate|/export|/archive]] · POST /api/boards/import | workspace CRUD |
+| GET | /api/techpack?board= | print-clean HTML tech pack |
+| GET | /assets/<name> | image bytes |
 
-```bash
-curl -s localhost:8787/api/gen -H 'Content-Type: application/json' \
-  -d '{"prompt":"oversized charcoal boxy tee, flat lay, studio light","n":2}'
-```
+Commands: `card.create/update/move/resize/delete`, `board.clear`, `view.set`, `gen.run`, `gen.batch`.
 
-Generation calls `{BASE}/chat/completions` with `modalities: ["image","text"]` and reads `message.images`. This is the OpenRouter image-output shape. Providers that expose `/images/generations` need an adapter (see `AGENDA.md`, P0).
+    curl -s localhost:8787/api/cmd -H 'Content-Type: application/json' \
+      -d '{"type":"card.create","payload":{"card":{"type":"note","title":"hi"}}}'
+    curl -s localhost:8787/api/gen -H 'Content-Type: application/json' \
+      -d '{"prompt":"oversized charcoal boxy tee, flat lay, studio light","n":2}'
 
-## Deploy (Arch, systemd, Nginx)
+Generation verified live with `google/gemini-3.1-flash-lite-image` via OpenRouter chat-modalities (~$0.03/image). Identical (prompt, refs, model, n) calls hit the hash cache and cost nothing.
 
-`/etc/systemd/system/atelier.service`:
+## Deploy (Arch)
 
-```ini
-[Unit]
-Description=atelier
-After=network.target
+systemd unit and SSE-safe Nginx snippet live in docs/ops/. Keep the token empty only on localhost/WireGuard. Docker alternative: `docker compose up -d --build` (named volume for data/).
 
-[Service]
-User=atelier
-WorkingDirectory=/opt/atelier
-EnvironmentFile=/etc/atelier.env
-ExecStart=/usr/bin/python /opt/atelier/server.py
-Restart=on-failure
+## Docs
 
-[Install]
-WantedBy=multi-user.target
-```
-
-Nginx location:
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:8787;
-    client_max_body_size 40m;
-    proxy_read_timeout 300s;
-}
-```
-
-There is **no auth** yet. Keep it on localhost or behind WireGuard until bearer-token auth lands (P5). Put the API key in `/etc/atelier.env` with mode `600`.
-
-## Known limitations
-
-- Generation untested against a live provider.
-- Whole-board `PUT` is last-writer-wins, so a second client will clobber the first. Fixed by the command bus (P1).
-- Undo is client-local snapshots only.
-- No provenance stored for generated images.
-- Single selection, one board, no tests.
+- docs/architecture/ARCHITECTURE.md — data model, commands, event schema, config, endpoints
+- docs/architecture/DECISIONS.md — what was decided and why
+- docs/plan/AGENDA.md — roadmap status
+- docs/process/GITFLOW.md — branch/commit discipline
+- docs/ops/ — systemd + Nginx
 
 ## License
 
