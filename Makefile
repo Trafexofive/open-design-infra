@@ -1,37 +1,194 @@
+# ======================================================================================
+# Makefile - The Master Control Program
+# ======================================================================================
+# "The distance between thought and action, minimized."
+
+# --- Cosmetics ---
+RED     := \033[0;31m
+GREEN   := \033[0;32m
+YELLOW  := \033[1;33m
+BLUE    := \033[0;34m
+CYAN    := \033[0;36m
+GRAY    := \033[0;90m
+BOLD    := \033[1m
+NC      := \033[0m
+
+# --- Configuration ---
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+
+ENV_FILE := infra/env/.dev.env
+ENV_TEMPLATE := infra/env/.env.template
+
+-include $(ENV_FILE)
+PROJECT_NAME ?= atelier
+PORT ?= $(ATELIER_PORT)
+PORT := $(if $(PORT),$(PORT),8787)
+
+STACK ?= full
+COMPOSE_DIR := infra
+
+ifeq ($(STACK),full)
+    COMPOSE_FILE := $(COMPOSE_DIR)/docker-compose.yml
+else
+    COMPOSE_FILE := $(COMPOSE_DIR)/docker-compose.$(STACK).yml
+endif
+
+COMPOSE_PROJECT := $(PROJECT_NAME)-$(STACK)
+COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE) -p $(COMPOSE_PROJECT)
+
+service ?= atelier
+SERVICE_FLAG := $(if $(service),$(service),)
+
 PY ?= python3
-IMAGE ?= atelier
-PORT ?= 8787
 
-.RECIPEPREFIX = >
+.DEFAULT_GOAL := help
+.PHONY: help validate-stack validate-service env-check setup up down restart stop start reboot build rebuild re logs ps status shell health ping errors stats clean fclean run dev test check smoke backup curl-board curl-commands curl-scene curl-gen
 
-.PHONY: run test check venv clean backup docker-build docker-up docker-down
+# ======================================================================================
+# VALIDATION HELPERS
+# ======================================================================================
 
-run:
-> $(PY) server.py
+validate-stack:
+	@if [ ! -f "$(COMPOSE_FILE)" ]; then echo -e "$(RED)✖ Stack '$(STACK)' not found: $(COMPOSE_FILE)$(NC)"; exit 1; fi
+
+validate-service: validate-stack
+	@if ! $(COMPOSE) config --services 2>/dev/null | grep -q "^$(service)$$"; then echo -e "$(RED)✖ Service '$(service)' not found$(NC)"; $(COMPOSE) config --services 2>/dev/null | sed 's/^/  - /'; exit 1; fi
+
+env-check:
+	@if [ ! -f "$(ENV_FILE)" ]; then echo -e "$(YELLOW)⚠  Environment file not found: $(ENV_FILE)$(NC)"; cp $(ENV_TEMPLATE) $(ENV_FILE); echo -e "$(GREEN)✅ Created $(ENV_FILE) from template — fill in your keys$(NC)"; else echo -e "$(GREEN)✅ Environment file exists: $(ENV_FILE)$(NC)"; fi
+
+setup: env-check
+	@echo -e "$(GREEN)✅ Setup complete$(NC)"
+
+# ======================================================================================
+# CORE OPERATIONS (Docker)
+# ======================================================================================
+
+up: validate-service setup
+	@echo -e "$(BLUE)🚀 Starting stack: $(STACK)$(NC)"
+	@$(COMPOSE) up -d $(SERVICE_FLAG)
+	@echo -e "$(GREEN)✅ Stack running$(NC)"
+
+down: validate-stack
+	@$(COMPOSE) down --remove-orphans
+	@echo -e "$(GREEN)✅ Stack stopped$(NC)"
+
+restart: validate-service
+	@$(COMPOSE) restart $(SERVICE_FLAG)
+
+stop: validate-service
+	@$(COMPOSE) stop $(SERVICE_FLAG)
+
+start: validate-service
+	@$(COMPOSE) start $(SERVICE_FLAG)
+
+reboot:
+	@$(MAKE) --no-print-directory down; $(MAKE) --no-print-directory up
+
+# ======================================================================================
+# BUILD & REBUILD
+# ======================================================================================
+
+build: validate-service
+	@$(COMPOSE) build $(SERVICE_FLAG)
+
+rebuild: validate-service
+	@$(COMPOSE) build --no-cache $(SERVICE_FLAG)
+
+re: build restart
+
+# ======================================================================================
+# MONITORING
+# ======================================================================================
+
+logs: validate-service
+	@$(COMPOSE) logs -f --tail=100 $(SERVICE_FLAG)
+
+ps status: validate-service
+	@$(COMPOSE) ps -a
+
+shell: validate-service
+	@$(COMPOSE) exec $(service) sh
+
+health: validate-stack
+	@echo -e "$(CYAN)🏥 Health Check:$(NC)"
+	@$(COMPOSE) ps
+
+ping:
+	@ok=0; fail=0; for url in "http://localhost:$(PORT)/api/config" "http://localhost:$(PORT)/api/board"; do if curl -sS -m 2 -o /dev/null -w '%{http_code}' $$url | grep -qE '^(2|3)'; then printf "  $(GREEN)●$(NC) %s\n" $$url; ok=$$((ok+1)); else printf "  $(RED)●$(NC) %s\n" $$url; fail=$$((fail+1)); fi; done; echo -e "  $(GREEN)$$ok up$(NC), $(RED)$$fail down$(NC)"
+
+errors:
+	@$(COMPOSE) logs --no-color --tail=200 $(SERVICE_FLAG) 2>/dev/null | grep -E -i 'error|exception|traceback|failed' | tail -20 || echo "(no recent errors or stack down)"
+
+stats:
+	@docker stats --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}" $$(docker ps --filter "label=com.docker.compose.project=$(COMPOSE_PROJECT)" --format '{{.Names}}' 2>/dev/null) 2>/dev/null || true
+
+# ======================================================================================
+# CLEANUP
+# ======================================================================================
+
+clean: validate-stack
+	@$(COMPOSE) down --remove-orphans
+
+fclean: validate-stack
+	@echo -e "$(RED)🧹 Full clean (including volumes)$(NC)"; $(COMPOSE) down --volumes --remove-orphans
+
+# ======================================================================================
+# LOCAL DEV (bare metal, no Docker)
+# ======================================================================================
+
+run dev:
+	@echo -e "$(BLUE)▶  atelier on http://127.0.0.1:$(PORT)$(NC)"
+	@$(PY) server.py
 
 test:
-> $(PY) -m unittest discover -s tests -v
+	@$(PY) -m unittest discover -s tests -v
 
 check:
-> $(PY) -m unittest discover -s tests
-> $(PY) -c "import server"
+	@$(PY) -m unittest discover -s tests
+	@$(PY) -c "import server"
 
-venv:
-> $(PY) -m venv .venv
-> @echo "source .venv/bin/activate"
-
-clean:
-> find . -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
+smoke:
+	@bash scripts/smoke.sh $(PORT)
 
 backup:
-> mkdir -p backups
-> tar -C . -czf backups/atelier-data-$$(date +%F-%H%M).tgz data/
+	@mkdir -p backups; tar -C . -czf backups/atelier-data-$$(date +%F-%H%M).tgz data/ 2>/dev/null; echo -e "$(GREEN)✅ backup written$(NC)"
 
-docker-build:
-> docker build -t $(IMAGE) .
+# ======================================================================================
+# QUICK API CURLS
+# ======================================================================================
 
-docker-up:
-> docker compose up -d --build
+curl-board:
+	@curl -s http://localhost:$(PORT)/api/board | python3 -m json.tool | head -40
 
-docker-down:
-> docker compose down
+curl-commands:
+	@curl -s http://localhost:$(PORT)/api/commands | python3 -c "import json,sys; [print(c['name']) for c in json.load(sys.stdin)['commands']]"
+
+curl-scene:
+	@curl -s http://localhost:$(PORT)/api/scene | python3 -m json.tool | head -40
+
+curl-gen:
+	@echo -e "$(YELLOW)⚠  This spends image-gen credits$(NC)"; read -p "Continue? [y/N] " -n 1 -r; echo; if [[ $$REPLY =~ ^[Yy]$$ ]]; then curl -s http://localhost:$(PORT)/api/gen -H 'Content-Type: application/json' -d '{"prompt":"a boxy jacket flat","n":1}'; fi
+
+# ======================================================================================
+# HELP
+# ======================================================================================
+
+help:
+	@echo -e "$(BLUE)========================================================================="
+	@echo -e " Makefile - The Master Control Program"
+	@echo -e "=========================================================================$(NC)"
+	@echo -e "$(CYAN)\"The distance between thought and action, minimized.\"$(NC)"
+	@echo ""
+	@echo -e "$(YELLOW)Usage: make [target] [STACK=<name>] [service=<name>]$(NC)"
+	@echo ""
+	@echo -e "$(GREEN)Docker:$(NC)  setup env-check | up down restart stop start reboot | build rebuild re | logs ps health ping errors stats | shell | clean fclean"
+	@echo -e "$(GREEN)Local:$(NC)   run (bare metal server) | test | check | smoke | backup"
+	@echo -e "$(GREEN)API:$(NC)     curl-board curl-commands curl-scene curl-gen (spends!)"
+	@echo ""
+	@echo -e "$(YELLOW)Examples:$(NC)"
+	@echo "  make setup && make up"
+	@echo "  make run                       # bare metal, no Docker"
+	@echo "  make logs service=atelier"
+	@echo "  make ping"

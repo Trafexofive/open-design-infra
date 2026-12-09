@@ -5,3 +5,4 @@ __pycache__/
 files.zip
 .venv/
 backups/
+infra/env/.dev.env

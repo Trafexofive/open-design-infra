@@ -1,18 +1,4 @@
-services:
-  atelier:
-    build: .
-    image: atelier:latest
-    container_name: atelier
-    ports:
-      - "8787:8787"
-    environment:
-      ATELIER_HOST: 0.0.0.0
-      ATELIER_DATA: /data
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      OPENCODE_GO_API_KEY: ${OPENCODE_GO_API_KEY:-}
-    volumes:
-      - atelier-data:/data
-    restart: unless-stopped
+# atelier — Root Compose (convenience, delegates to infra/)
 
-volumes:
-  atelier-data:
+include:
+  - infra/docker-compose.yml

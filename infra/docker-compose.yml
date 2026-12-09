@@ -1,0 +1,40 @@
+# ======================================================================================
+# atelier — Full Stack (single service)
+# ======================================================================================
+
+networks:
+  atelier_net:
+    driver: bridge
+    name: atelier_net
+
+volumes:
+  atelier_data:
+    name: open-design-infra_atelier-data
+
+services:
+  atelier:
+    build:
+      context: ..
+      dockerfile: services/atelier/Dockerfile
+    image: atelier:latest
+    container_name: atelier
+    restart: unless-stopped
+    ports:
+      - "${ATELIER_PORT:-8787}:8787"
+    env_file:
+      - path: ./env/.dev.env
+        required: false
+    environment:
+      ATELIER_HOST: 0.0.0.0
+      ATELIER_PORT: "8787"
+      ATELIER_DATA: /data
+    volumes:
+      - atelier_data:/data
+    networks:
+      - atelier_net
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/api/config', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
