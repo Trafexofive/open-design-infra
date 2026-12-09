@@ -49,6 +49,9 @@ class H(BaseHTTPRequestHandler):
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(code)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Atelier-Actor, X-Atelier-Board")
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         for k, v in (extra or {}).items():
@@ -96,6 +99,14 @@ class H(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         self._route()
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Atelier-Actor, X-Atelier-Board")
+        self.send_header("Access-Control-Max-Age", "86400")
+        self.end_headers()
 
     def do_PUT(self):
         self._route()
@@ -316,6 +327,7 @@ class H(BaseHTTPRequestHandler):
         except ValueError:
             after = 0
         self.send_response(200)
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "keep-alive")

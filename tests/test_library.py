@@ -12,7 +12,7 @@ class LibraryTests(unittest.TestCase):
         import os
         self.tmp = tempfile.mkdtemp()
         os.environ["ATELIER_DATA"] = self.tmp
-        cfg.DATA = type(cfg.DATA)(self.tmp)
+        cfg.CFG.data = type(cfg.CFG.data)(self.tmp)
         library._PATH = None
 
     def test_add_list_remove(self):

@@ -12,7 +12,7 @@ class SettingsTests(unittest.TestCase):
         import os
         self.tmp = tempfile.mkdtemp()
         os.environ["ATELIER_DATA"] = self.tmp
-        cfg.DATA = type(cfg.DATA)(self.tmp)
+        cfg.CFG.data = type(cfg.CFG.data)(self.tmp)
         settings._PATH = None
 
     def test_defaults_and_update(self):
