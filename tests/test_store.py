@@ -127,6 +127,21 @@ class SceneGraphTests(StoreTestCase):
             self.assertNotIn("base64", str(card))
 
 
+class BatchTests(StoreTestCase):
+    def test_batch_creates_frame(self):
+        import time
+        self.store.submit_batch(["a", "b", "c"], None, actor="human", place={"x": 0, "y": 0})
+        deadline = time.time() + 3
+        frames = []
+        while time.time() < deadline:
+            frames = [c for c in self.store.state["items"].values() if c["type"] == "frame"]
+            if frames:
+                break
+            time.sleep(0.05)
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(len(frames[0]["data"]["children"]), 3)
+        self.assertTrue(frames[0]["data"]["collapsed"])
+
 class CapTests(StoreTestCase):
     def test_daily_call_cap(self):
         old = config_mod.CFG.max_calls_per_day

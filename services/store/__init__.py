@@ -283,12 +283,13 @@ class Store:
             })
         return {"cards": cards, "view": self.state["view"], "count": len(cards)}
 
-    def submit(self, prompt, refs, n, model, parent=None, actor="human", place=None):
+    def submit(self, prompt, refs, n, model, parent=None, actor="human", place=None, skip_caps=False, batch=None):
         if self.engine is None:
             raise CommandError("image generation is not configured on this server", 503)
         n = max(1, min(int(n or 1), CFG.max_per_run))
         with self.lock:
-            self._check_caps()
+            if not skip_caps:
+                self._check_caps()
             run_id = uuid.uuid4().hex[:12]
             self.db.execute(
                 "INSERT INTO runs(id,actor,prompt,model,n,status,created,updated,parent) "
@@ -296,7 +297,7 @@ class Store:
                 (run_id, actor, prompt, model or CFG.imagegen.model, n, "queued", time.time(), time.time(), parent),
             )
             self.db.commit()
-        self.pool.submit(self._run_generation, run_id, prompt, refs, n, model, parent, actor, place)
+        self.pool.submit(self._run_generation, run_id, prompt, refs, n, model, parent, actor, place, batch)
         return {"id": run_id, "status": "queued", "n": n, "model": model or CFG.imagegen.model}
 
     def _finalize_run(self, run_id, result):
@@ -312,12 +313,14 @@ class Store:
             self._incr("gen:calls:" + today)
             self._incr("gen:images:" + today, len(assets))
 
-    def _run_generation(self, run_id, prompt, refs, n, model, parent, actor, place):
+    def _run_generation(self, run_id, prompt, refs, n, model, parent, actor, place, batch=None):
         result = self.engine.generate(prompt, refs, n, model, parent=parent, actor=actor)
         assets = result["assets"]
+        errors = result["errors"]
         with self.lock:
             self._finalize_run(run_id, result)
             px, py = (place or {}).get("x", 0), (place or {}).get("y", 0)
+            created = []
             for i, name in enumerate(assets):
                 card = {
                     "type": "image",
@@ -333,13 +336,44 @@ class Store:
                         "cache_key": result.get("cache_key"), "cache_hit": result.get("cache_hit", False),
                     }},
                 }
-                self._apply_locked("card.create", {"card": card}, actor)
+                r = self._apply_locked("card.create", {"card": card}, actor)
+                created.append(r["result"]["id"])
             self._insert(actor, "gen.complete", {"run": run_id, "assets": assets, "errors": errors,
                                                  "cache_hit": result.get("cache_hit", False)},
                          [{"type": "gen.complete", "payload": {"run": run_id}}], None, "spend", 0)
             self._write_snapshot()
             self._publish(self._max_rev(), actor, "gen.complete",
                           {"run": run_id, "assets": assets, "errors": errors}, "spend")
+            if batch is not None:
+                batch["cards"].extend(created)
+                batch["done"] += 1
+                if batch["done"] >= batch["total"]:
+                    self._make_batch_frame(batch, actor)
+
+    def submit_batch(self, prompts, model, actor="human", place=None):
+        prompts = [str(p).strip() for p in (prompts or []) if str(p).strip()][:20]
+        if not prompts:
+            raise CommandError("prompts required")
+        with self.lock:
+            calls = self._counter("gen:calls:" + date.today().isoformat())
+            if calls + len(prompts) > CFG.max_calls_per_day:
+                raise CommandError("daily generation call cap reached (%d). Raise GEN_MAX_CALLS_PER_DAY." % CFG.max_calls_per_day, 429)
+        batch = {"id": uuid.uuid4().hex[:12], "done": 0, "total": len(prompts), "cards": []}
+        for p in prompts:
+            self.submit(p, [], 1, model, actor=actor, place=place, skip_caps=True, batch=batch)
+        return {"batch": batch["id"], "total": batch["total"]}
+
+    def _make_batch_frame(self, batch, actor):
+        cards = [c for c in batch["cards"] if c in self.state["items"]]
+        if not cards:
+            return
+        xs = [self.state["items"][c]["x"] for c in cards]
+        ys = [self.state["items"][c]["y"] for c in cards]
+        frame = {"type": "frame", "x": min(xs) - 380 if min(xs) > 380 else 0,
+                 "y": min(ys), "w": 360, "h": 120,
+                 "title": "batch " + batch["id"][:6],
+                 "data": {"children": cards, "collapsed": True, "summary": str(len(cards)) + " generated"}}
+        self._apply_locked("card.create", {"card": frame}, actor)
 
     def generate_sync(self, prompt, refs, n, model, actor="human"):
         """Blocking generation for /api/gen. Applies caps, records the run, no cards."""

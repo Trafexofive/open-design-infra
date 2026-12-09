@@ -157,6 +157,26 @@ class AgentLoop:
                  "data": {"children": children, "collapsed": True, "summary": summary or ""}}
         self.store.apply("card.create", {"card": frame}, actor=actor)
 
+    def _proposal_place(self):
+        items = list(self.store.state["items"].values())
+        if not items:
+            return {"x": 0, "y": 0}
+        maxx = max(c["x"] + c.get("w", 0) for c in items)
+        miny = min(c["y"] for c in items)
+        return {"x": maxx + 40, "y": miny}
+
+    def _propose_gen(self, args, actor, run_id):
+        p = self._proposal_place()
+        card = {
+            "type": "gen", "x": p["x"], "y": p["y"], "w": 340, "h": 230,
+            "title": "agent proposal",
+            "data": {"p": args.get("prompt", ""), "n": int(args.get("n") or 1), "m": args.get("model", "")},
+            "meta": {"proposed_by": actor, "agent_run": run_id},
+        }
+        r = self.store.apply("card.create", {"card": card}, actor=actor)
+        return {"proposed": True, "card": r["result"]["id"],
+                "note": "created a generation card on the canvas; a human must click Generate to spend. Do not call gen.run again."}
+
     def _execute(self, name, args, actor, run_id):
         if name == "board.read":
             return self.store.scene_graph()
@@ -172,8 +192,10 @@ class AgentLoop:
         if name == "layout.arrange":
             return _layout(self.store, args, actor)
         if name == "gen.run":
+            return self._propose_gen(args, actor, run_id)
+        if name == "gen.batch":
             return {"proposed": True,
-                    "note": "image generation costs money; proposal recorded, a human must approve. Do not call gen.run again."}
+                    "note": "image batch costs money; describe the prompts and let the human run gen.batch. Do not call gen.batch again."}
         if name in catalog_names():
             if name == "card.create" and isinstance(args.get("card"), dict):
                 meta = dict(args["card"].get("meta") or {})

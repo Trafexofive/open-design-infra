@@ -58,7 +58,11 @@ class AgentLoopTests(unittest.TestCase):
         ])
         result = self.loop(chat).run("generate a jacket", actor="agent")
         self.assertEqual(result["status"], "done")
-        self.assertEqual(self.store.runs(), [])
+        self.assertEqual(self.store.runs(), [])  # no spend
+        gen_cards = [c for c in self.store.state["items"].values() if c["type"] == "gen"]
+        self.assertEqual(len(gen_cards), 1)
+        self.assertEqual(gen_cards[0]["meta"]["proposed_by"], "agent")
+        self.assertEqual(gen_cards[0]["data"]["p"], "a jacket")
         run = self.store.agent_run_status(result["run"])
         log = json.loads(run["log"])
         tool = [e for e in log if e.get("tool") == "gen.run"][0]

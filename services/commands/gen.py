@@ -52,3 +52,36 @@ def gen_run(ctx, payload):
         place=payload.get("place") or {},
     )
     return {"run": run}
+
+@command(
+    "gen.batch",
+    "Generate a batch of images (one per prompt) landing in a collapsed frame.",
+    {
+        "type": "object",
+        "required": ["prompts"],
+        "properties": {
+            "prompts": {"type": "array", "items": {"type": "string"}, "description": "up to 20 prompts"},
+            "model": {"type": "string"},
+            "place": {"type": "object", "properties": {"x": {"type": "number"}, "y": {"type": "number"}}},
+            "actor": {"type": "string"},
+        },
+    },
+    undoable=False,
+    kind="spend",
+)
+def gen_batch(ctx, payload):
+    prompts = payload.get("prompts")
+    if not isinstance(prompts, list) or not prompts:
+        raise CommandError("prompts must be a non-empty list")
+    model = str(payload.get("model") or "").strip()
+    if ctx.replay:
+        return {"skipped": "replay"}
+    if ctx.gen is None:
+        raise CommandError("generation is not wired up on this server", 503)
+    run = ctx.gen.submit_batch(
+        prompts=prompts,
+        model=model or None,
+        actor=payload.get("actor") or ctx.actor,
+        place=payload.get("place") or {},
+    )
+    return {"run": run}
