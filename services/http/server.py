@@ -14,7 +14,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .. import commands
+from .. import commands, techpack
 from ..commands import CommandError
 from ..config import CFG, ASSETS
 from ..generation import GenerationEngine, VisionEngine, AgentChat
@@ -110,6 +110,8 @@ class H(BaseHTTPRequestHandler):
             return self._json(200, self.store.scene_graph())
         if path == "/api/commands":
             return self._json(200, {"commands": commands.catalog()})
+        if path == "/api/techpack":
+            return self._out(200, techpack.render(self.store), "text/html; charset=utf-8")
         if path == "/api/tools":
             return self._json(200, {"tools": agent_tool_schemas()})
         if path == "/api/agent/runs":

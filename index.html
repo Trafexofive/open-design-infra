@@ -129,6 +129,14 @@ function mount(it){
    catch(err){st.textContent=err.message.slice(0,90);st.title=err.message;go.disabled=false}};
   row.append(n,m,go,st);bd.append(ta,row);
  }
+ if(it.type=='spec'){
+  bd.style.cssText='display:flex;flex-direction:column;padding:6px;gap:3px;overflow:auto';
+  const sp=(label,key,rows)=>{const l=document.createElement('div');l.style.cssText='color:var(--mut);font-size:10px';l.textContent=label;const t=document.createElement('textarea');t.style.cssText='flex:none;height:'+(rows*16)+'px;background:var(--bg)';t.value=d[key]||'';t.oninput=()=>{d[key]=t.value;save(it)};bd.append(l,t)};
+  sp('measurements - header: measure | S | M | L','measurements',6);
+  sp('fabrics - name | width_cm | yardage_m | notes','fabrics',4);
+  sp('trims - name | qty | notes','trims',3);
+  sp('construction notes','notes',4);
+ }
  if(it.type=='frame'){
   bd.style.cssText='overflow:auto;padding:6px';
   const body=document.createElement('div');bd.append(body);
@@ -159,9 +167,10 @@ const mk={
  flat:()=>add('garment',{kind:'tee',color:'#2b2b30'},260,300,'garment flat'),
  sketch:()=>add('sketch',{s:[],pen:'#e8e6e1'},320,260,'sketch'),
  palette:()=>add('swatch',{c:['#1d1d22','#6b705c','#b08968','#e6ccb2','#f4efe6']},300,110,'palette'),
- image:()=>$('#file').click()
+ image:()=>$('#file').click(),
+ spec:()=>add('spec',{measurements:'',fabrics:'',trims:'',notes:''},460,340,'garment spec')
 };
-const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel.size&&delMany([...sel])],['Undo',undo],['Redo',redo],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['Ask agent…',openAgent],['Agent runs…',openRuns],['Compare selected',compare],['Minimap',toggleMM]];
+const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel.size&&delMany([...sel])],['Undo',undo],['Redo',redo],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['New garment spec',mk.spec],['Export tech pack',()=>window.open('/api/techpack','_blank')],['Ask agent…',openAgent],['Agent runs…',openRuns],['Compare selected',compare],['Minimap',toggleMM]];
 const pal=$('#pal'),pq=$('#pq'),pl=$('#pl');
 function plist(){const q=pq.value.toLowerCase();pl.innerHTML='';CMDS.filter(c=>c[0].toLowerCase().includes(q)).forEach(c=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>{pal.close();c[1]()};pl.append(b)})}
 pq.oninput=plist;pq.onkeydown=e=>{if(e.key=='Enter'){const b=pl.querySelector('button');if(b)b.click()}};
