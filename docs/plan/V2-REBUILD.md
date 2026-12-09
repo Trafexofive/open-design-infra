@@ -144,8 +144,8 @@ Reference: Figma / Linear / Miro / Arc. This is a design tool — it must FEEL l
 
 ## 6. Roadmap (phased, build top-down, no stopping to ask)
 - Phase A — Scaffold + design system + board: Next.js + TS + Zustand, design tokens, port existing cards (note/image/swatch/garment/sketch/gen/spec/frame) onto SVG board, command palette, left rail / right inspector. Reconnect Python API + SSE. Port dashboard/settings/library/history surfaces.
-- Phase B — Real pattern editor (THE CENTERPIECE): replace 'schematic' with true pattern editor — Bezier curves, true seam-allowance offset, notches, grainline, labels, cut-count, on-fold, darts. This earns the 'professional' label.
-- Phase C — Measurements + grading: measurement library (multi-size + individual), parametric relationships, point-grade rules → size run / card set.
+- Phase B — Pattern editor via FREESEWING (not bespoke): integrate @freesewing/core + design packages; measurements + options UI feeding the parametric engine; render graded SVG with seam allowance/notches/grainline/labels (already proven at /pattern). Do NOT write a CAD engine from scratch.
+- Phase C — Measurements + grading via Freesewing: multi-size measurement sets, per-size SVG render (grading is built in), export to print-at-scale PDF.
 - Phase D — Export: print-at-scale PDF (A0 + tiled + calibration test square), SVG, DXF.
 - Phase E — Marker/nesting + (optional) 3D: fabric-width layout with grain alignment; 3D drape only if it earns its keep.
 - Harness (reconnect LAST): agent loop already works against Python API; rewire gen.run proposals into new UI. Not the priority.
