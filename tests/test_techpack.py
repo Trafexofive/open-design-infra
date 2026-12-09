@@ -17,6 +17,7 @@ class TechPackTests(unittest.TestCase):
                 "fabrics": "cotton twill | 150 | 2.2 | main",
                 "trims": "buttons | 5 | matte black",
                 "notes": "French seams throughout.",
+                "panels": "1 | front left panel" + chr(10) + "2 | back yoke",
             }}}, "human")
         self.store.apply("card.create", {"card": {"type": "swatch", "data": {"c": ["#111", "#d9b26f"]}}}, "human")
         self.store.apply("card.create", {"card": {"type": "note", "title": "fit", "data": {"t": "slightly cropped"}}}, "human")

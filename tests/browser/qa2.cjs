@@ -1,0 +1,43 @@
+const { chromium } = require('playwright-core');
+// Card-type creation, spec via ctx menu, undo/redo, search dim, minimap, agent dialog.
+(async () => {
+  const base = 'http://127.0.0.1:' + (process.env.ATELIER_PORT || 8807);
+  const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#boardsel option', { state: 'attached', timeout: 8000 });
+  for (const k of ['flat', 'sketch', 'palette', 'gen']) { await page.click('[data-k="' + k + '"]'); await page.waitForTimeout(350); }
+  console.log('cards after F/S/P/G:', await page.$$eval('.it', es => es.length));
+  await page.mouse.click(1100, 700, { button: 'right' });
+  await page.waitForSelector('#ctx:not([hidden]) button', { timeout: 4000 });
+  await page.click('#ctx button:text-is("New spec here")');
+  await page.waitForTimeout(500);
+  console.log('cards after spec:', await page.$$eval('.it', es => es.length));
+  const tas = await page.$$('.it textarea');
+  console.log('textareas:', tas.length);
+  await tas[0].fill('linen blend');
+  await page.waitForTimeout(700);
+  await page.click('[data-k="undo"]'); await page.waitForTimeout(600);
+  await page.click('[data-k="redo"]'); await page.waitForTimeout(600);
+  await page.keyboard.press('Control+f');
+  await page.fill('#search', 'linen');
+  await page.waitForTimeout(400);
+  console.log('dimmed count:', await page.$$eval('.it.dim', es => es.length));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('m');
+  await page.waitForTimeout(400);
+  console.log('minimap visible:', await page.$eval('#mm', e => !e.hidden));
+  await page.click('[data-k="pal"]');
+  await page.waitForSelector('#pal[open]');
+  await page.fill('#pq', 'Ask agent');
+  await page.click('#pl button:text-is("Ask agent…")');
+  await page.waitForSelector('#agent[open]');
+  await page.fill('#ag', 'add a note');
+  await page.click('#agrun');
+  await page.waitForFunction(() => { const t = document.querySelector('#agst').textContent; return t.startsWith('failed') || t.startsWith('done'); }, null, { timeout: 20000 });
+  console.log('agent status:', await page.$eval('#agst', e => e.textContent.slice(0, 60)));
+  console.log('JS pageerrors:', JSON.stringify(errors));
+  await browser.close();
+})().catch(e => { console.error('QA2 FAIL', e.message); process.exit(1); });

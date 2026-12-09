@@ -165,13 +165,21 @@ class AgentLoop:
         miny = min(c["y"] for c in items)
         return {"x": maxx + 40, "y": miny}
 
+    def _est_cost(self, args):
+        try:
+            n = int(args.get("n") or 1)
+        except (TypeError, ValueError):
+            n = 1
+        model = args.get("model") or CFG.imagegen.model
+        unit = self.store.last_cost(model) if hasattr(self.store, "last_cost") else 0.0
+        return round(unit * max(1, n), 4) if unit else 0.0
     def _propose_gen(self, args, actor, run_id):
         p = self._proposal_place()
         card = {
             "type": "gen", "x": p["x"], "y": p["y"], "w": 340, "h": 230,
             "title": "agent proposal",
             "data": {"p": args.get("prompt", ""), "n": int(args.get("n") or 1), "m": args.get("model", "")},
-            "meta": {"proposed_by": actor, "agent_run": run_id},
+            "meta": {"proposed_by": actor, "agent_run": run_id, "est_cost": self._est_cost(args)},
         }
         r = self.store.apply("card.create", {"card": card}, actor=actor)
         return {"proposed": True, "card": r["result"]["id"],

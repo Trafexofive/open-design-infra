@@ -99,6 +99,8 @@ def render(store):
         h.append("<h4>Fabric / BOM</h4>" + _table(["fabric", "width_cm", "yardage_m", "notes"], _rows(d.get("fabrics"))))
         h.append("<h4>Trims</h4>" + _table(["trim", "qty", "notes"], _rows(d.get("trims"))))
         h.append("<h4>Construction notes</h4><pre>%s</pre>" % _esc(d.get("notes")))
+        if (d.get("panels") or "").strip():
+            h.append("<h4>Panel callouts</h4>" + _table(["callout", "description"], _rows(d.get("panels"))))
         h.append("</section>")
 
     h.append("<section><h3>Flats</h3>" + _figures(flats) + "</section>")

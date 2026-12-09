@@ -43,7 +43,7 @@ dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);bor
 dialog::backdrop{background:#0006}
 #pq{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;outline:0}
 #pl button{display:block;width:100%;text-align:left;border-radius:6px;margin-top:2px}#pl button:first-child{background:var(--bg)}
-#agent{width:min(520px,92vw)}#ag{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;outline:0;height:110px;resize:none}.ag{color:var(--acc);font-size:10px;padding:0 4px;cursor:default}
+#agent,#batch{width:min(520px,92vw)}#batchp{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;outline:0;height:130px;resize:none}#ag{width:100%;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;outline:0;height:110px;resize:none}.ag{color:var(--acc);font-size:10px;padding:0 4px;cursor:default}
 </style>
 <style>
 #cmp[hidden],#mm[hidden],#ctx[hidden]{display:none!important}
@@ -79,6 +79,7 @@ dialog::backdrop{background:#0006}
 <dialog id="boards"><div id="boardslist"></div><div class="gr"><input id="newboard" placeholder="new workspace name"><button id="newboardbtn">Create</button><button id="importbtn">Import…</button><input type="file" id="importfile" accept="application/json" hidden></div></dialog>
 <div id="mm" hidden></div>
 <div id="cmp" hidden><div id="cmpbar"><button id="cmpclose">×</button><input id="cmpzoom" type="range" min="25" max="400" value="100"><span id="cmpzl">100%</span></div><div id="cmpp"></div></div>
+<dialog id="batch"><textarea id="batchp" placeholder="one prompt per line…"></textarea><div class="gr"><button id="batchrun">Generate batch</button><span id="batchst"></span></div></dialog>
 <dialog id="agent"><textarea id="ag" placeholder="what should the agent do?"></textarea><div class="gr"><button id="agrun">Run</button><button id="agcancel">Cancel</button><span id="agst"></span><button id="agruns">Runs</button></div></dialog>
 <script>
 const $=s=>document.querySelector(s),stage=$('#stage'),world=$('#world');
@@ -124,6 +125,7 @@ function mount(it){
   const draw=()=>{sv.style.setProperty('--g',d.color);sv.innerHTML=GAR[d.kind][1]};draw();bd.append(sv);
   const sl=document.createElement('select');Object.keys(GAR).forEach(k=>sl.add(new Option(GAR[k][0],k)));sl.value=d.kind;sl.onchange=()=>{d.kind=sl.value;draw();save(it)};
   tl.append(sl,mkInput('color',d.color,v=>{d.color=v;draw();save(it)}));
+  const fl=B('flip',()=>{d.back=!d.back;sv.style.transform=d.back?'scaleX(-1)':'';fl.textContent=d.back?'front':'back';save(it)});fl.textContent=d.back?'front':'back';if(d.back)sv.style.transform='scaleX(-1)';
   B('→img',()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=768;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,768,768);x.drawImage(im,0,0,768,768);toImg(c,it)};im.src='data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="768" height="768" stroke="#222" stroke-width="1" stroke-linejoin="round" fill="'+d.color+'">'+GAR[d.kind][1]+'</svg>')});
  }
  if(it.type=='sketch'){
@@ -148,6 +150,7 @@ function mount(it){
     st.textContent='run '+res.run.id.slice(0,6)+'…'}
    catch(err){st.textContent=err.message.slice(0,90);st.title=err.message;go.disabled=false}};
   row.append(n,m,go,st);bd.append(ta,row);
+if(it.meta&&it.meta.proposed_by){const pr=document.createElement('div');pr.style.cssText='padding:3px 8px;color:var(--acc);font-size:11px';pr.textContent='agent proposal'+(it.meta.est_cost?' est $'+it.meta.est_cost.toFixed(2):'')+' - Generate spends credits';bd.append(pr)}
  }
  if(it.type=='spec'){
   bd.style.cssText='display:flex;flex-direction:column;padding:6px;gap:3px;overflow:auto';
@@ -156,6 +159,7 @@ function mount(it){
   sp('fabrics - name | width_cm | yardage_m | notes','fabrics',4);
   sp('trims - name | qty | notes','trims',3);
   sp('construction notes','notes',4);
+  sp('panels - callout | description','panels',3);
  }
  if(it.type=='frame'){
   bd.style.cssText='overflow:auto;padding:6px';
@@ -166,7 +170,7 @@ function mount(it){
     s.textContent=(d.summary||'')+' · '+(d.children||[]).length+' items · click to expand';
     s.onclick=toggle;body.append(s);
    }else{
-    (d.children||[]).forEach(cid=>{const c=find(cid);if(!c)return;const r=document.createElement('div');r.style.cssText='cursor:pointer;padding:2px 0';r.textContent=(c.title||c.type)+' · '+c.type;r.onclick=()=>select(cid);body.append(r)});
+    (d.children||[]).forEach(cid=>{const c=find(cid);if(!c)return;const r=document.createElement('div');r.title=(c.title||c.type)+' · '+c.type;r.onclick=()=>select(cid);if(c.type==='image'&&c.data.src){r.style.cssText='cursor:pointer;display:inline-block;margin:2px';const th=document.createElement('img');th.src=c.data.src;th.style.cssText='width:64px;height:48px;object-fit:cover;border-radius:4px;display:block';r.append(th)}else{r.style.cssText='cursor:pointer;padding:2px 0';r.textContent=(c.title||c.type)+' · '+c.type}body.append(r)});/* variant strip */
    }
   };
   const tg=B('▸ expand',toggle);
@@ -190,7 +194,7 @@ const mk={
  image:()=>$('#file').click(),
  spec:()=>add('spec',{measurements:'',fabrics:'',trims:'',notes:''},460,340,'garment spec')
 };
-const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel.size&&delMany([...sel])],['Undo',undo],['Redo',redo],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['New garment spec',mk.spec],['Export tech pack',()=>window.open('/api/techpack?board='+board,'_blank')],['Ask agent…',openAgent],['Agent runs…',openRuns],['Boards…',openBoards],['Compare selected',compare],['Minimap',toggleMM]];
+const CMDS=[['Generate card',mk.gen],['New note',mk.note],['New garment flat',mk.flat],['New sketch',mk.sketch],['New palette',mk.palette],['Add image…',mk.image],['Duplicate selected',dup],['Delete selected',()=>sel.size&&delMany([...sel])],['Undo',undo],['Redo',redo],['Reset view',()=>{S.v={x:0,y:0,z:1};view();saveView()}],['Clear board',()=>{if(confirm('Delete everything on this board?')){cmd('board.clear',{}).then(()=>{S.items=[];rebuild()})}}],['New garment spec',mk.spec],['Export tech pack',()=>window.open('/api/techpack?board='+board,'_blank')],['Ask agent…',openAgent],['Agent runs…',openRuns],['Boards…',openBoards],['Batch generate…',openBatch],['Compare selected',compare],['Minimap',toggleMM]];
 const pal=$('#pal'),pq=$('#pq'),pl=$('#pl');
 function plist(){const q=pq.value.toLowerCase();pl.innerHTML='';CMDS.filter(c=>c[0].toLowerCase().includes(q)).forEach(c=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>{pal.close();c[1]()};pl.append(b)})}
 pq.oninput=plist;pq.onkeydown=e=>{if(e.key=='Enter'){const b=pl.querySelector('button');if(b)b.click()}};
@@ -264,6 +268,9 @@ const cmp=$('#cmp'),cmpz=$('#cmpzoom'),cmpzl=$('#cmpzl'),cmpp=$('#cmpp');
 function compare(){const cs=selectedCards().slice(0,2);if(cs.length<2){alert('Select two cards first (shift+click).');return}cmp.hidden=false;cmpp.innerHTML='';cs.forEach(it=>{const p=document.createElement('div');p.className='p';p.title=it.title;p.append(cmpEl(it));cmpp.append(p)});cmpz.value=100;cmpzl.textContent='100%'}
 cmpz.oninput=()=>{const z=+cmpz.value/100;cmpzl.textContent=Math.round(z*100)+'%';cmpp.querySelectorAll('img,svg,div').forEach(el=>{if(el.parentElement&&el.parentElement.classList.contains('p'))el.style.transform='scale('+z+')'})};
 $('#cmpclose').onclick=()=>{cmp.hidden=true};
+const batchDlg=$('#batch'),batchp=$('#batchp'),batchrun=$('#batchrun'),batchst=$('#batchst');
+function openBatch(){batchp.value='';batchst.textContent='';batchDlg.showModal();batchp.focus()}
+batchrun.onclick=async()=>{const prompts=batchp.value.split('\n').map(x=>x.trim()).filter(Boolean);if(!prompts.length)return;batchrun.disabled=true;batchst.textContent='queued '+prompts.length+'…';try{const r=await cmd('gen.batch',{prompts,place:{x:420,y:80}});batchst.textContent='batch '+r.run.batch.slice(0,6)+' · '+r.run.total+' prompts — results land in a frame'}catch(e){batchst.textContent=e.message}batchrun.disabled=false};
 let es=null;
 const boardsDlg=$('#boards'),boardslist=$('#boardslist'),newboard=$('#newboard'),newboardbtn=$('#newboardbtn'),boardsel=$('#boardsel');
 let inplace='';

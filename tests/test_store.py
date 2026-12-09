@@ -142,6 +142,12 @@ class BatchTests(StoreTestCase):
         self.assertEqual(len(frames[0]["data"]["children"]), 3)
         self.assertTrue(frames[0]["data"]["collapsed"])
 
+class LastCostTests(StoreTestCase):
+    def test_last_cost(self):
+        self.assertEqual(self.store.last_cost("nope"), 0.0)
+        run = self.store.generate_sync("x", [], 1, "fake-model")
+        self.assertEqual(self.store.last_cost("fake-model"), 0.0)  # fake engine reports 0 cost
+
 class CapTests(StoreTestCase):
     def test_daily_call_cap(self):
         old = config_mod.CFG.max_calls_per_day

@@ -375,6 +375,10 @@ class Store:
                  "data": {"children": cards, "collapsed": True, "summary": str(len(cards)) + " generated"}}
         self._apply_locked("card.create", {"card": frame}, actor)
 
+    def last_cost(self, model):
+        row = self.db.execute(
+            "SELECT cost FROM runs WHERE model=? AND cost>0 ORDER BY created DESC LIMIT 1", (model,)).fetchone()
+        return float(row[0]) if row else 0.0
     def generate_sync(self, prompt, refs, n, model, actor="human"):
         """Blocking generation for /api/gen. Applies caps, records the run, no cards."""
         if self.engine is None:
