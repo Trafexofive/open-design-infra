@@ -91,6 +91,12 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         self._route()
 
+    def do_PATCH(self):
+        self._route()
+
+    def do_DELETE(self):
+        self._route()
+
     def do_PUT(self):
         self._route()
 
@@ -100,6 +106,10 @@ class H(BaseHTTPRequestHandler):
             return self._json(401, {"error": "unauthorized"})
         if self.command == "GET":
             return self._get(path)
+        if self.command == "PATCH":
+            return self._patch(path)
+        if self.command == "DELETE":
+            return self._delete_board(path)
         if self.command == "POST":
             return self._post(path)
         if self.command == "PUT" and path == "/api/board":
@@ -120,7 +130,7 @@ class H(BaseHTTPRequestHandler):
         if path.startswith("/api/boards/") and path.endswith("/export"):
             bid = path[len("/api/boards/"):-len("/export")]
             data = self.boards.export_json(bid)
-            return self._out(200, data, "application/json", {"Content-Disposition": "attachment"})
+            return self._out(200, data.encode(), "application/json", {"Content-Disposition": "attachment; filename=board.json"})
         if path == "/api/scene":
             return self._json(200, self._store().scene_graph())
         if path == "/api/commands":
@@ -152,9 +162,8 @@ class H(BaseHTTPRequestHandler):
                 q = json.loads(self._read_body() or b"{}")
             except ValueError:
                 return self._json(400, {"error": "bad json"})
-            name = self.boards.sanitize(q.get("name") or "new-board")
-            self.boards.get(name)
-            return self._json(200, {"board": name})
+            bid = self.boards.create(q.get("name") or "new-board")
+            return self._json(200, {"board": bid})
         if path.startswith("/api/boards/") and path.endswith("/duplicate"):
             bid = path[len("/api/boards/"):-len("/duplicate")]
             return self._json(200, {"board": self.boards.duplicate(bid)})
@@ -170,7 +179,7 @@ class H(BaseHTTPRequestHandler):
             except ValueError:
                 return self._json(400, {"error": "bad json"})
             try:
-                res = self.boards.import_json(q.get("archive") or q, q.get("target") or "main")
+                res = self.boards.import_json(q.get("archive") or q, q.get("name") or q.get("target"))
                 return self._json(200, res)
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
@@ -197,6 +206,27 @@ class H(BaseHTTPRequestHandler):
             return self._agent_run()
         self._json(404, {"error": "not found"})
 
+    def _patch(self, path):
+        if path.startswith("/api/boards/"):
+            bid = path[len("/api/boards/"):]
+            try:
+                q = json.loads(self._read_body() or b"{}")
+            except ValueError:
+                return self._json(400, {"error": "bad json"})
+            try:
+                return self._json(200, {"ok": True, "board": self.boards.rename(bid, q.get("name"))})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+        self._json(404, {"error": "not found"})
+
+    def _delete_board(self, path):
+        if path.startswith("/api/boards/"):
+            bid = path[len("/api/boards/"):]
+            try:
+                return self._json(200, {"ok": self.boards.delete(bid)})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+        self._json(404, {"error": "not found"})
     def _cmd(self):
         try:
             req = json.loads(self._read_body() or b"{}")
