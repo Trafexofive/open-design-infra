@@ -48,6 +48,7 @@ class Store:
         self.db.executescript(
             """
             PRAGMA journal_mode=WAL;
+            PRAGMA busy_timeout=10000;
             PRAGMA synchronous=NORMAL;
             CREATE TABLE IF NOT EXISTS events(
                 rev INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -151,8 +152,9 @@ class Store:
         tmp.replace(self.board)
 
     def _max_rev(self):
-        row = self.db.execute("SELECT COALESCE(MAX(rev),0) m FROM events").fetchone()
-        return row["m"]
+        with self.lock:
+            row = self.db.execute("SELECT COALESCE(MAX(rev),0) m FROM events").fetchone()
+            return row["m"]
 
     def _insert(self, actor, name, payload, applied, inverse, kind, undoable, undo_of=None):
         cur = self.db.execute(
@@ -276,8 +278,9 @@ class Store:
             out.append(d)
         return out
     def events_after(self, rev):
-        rows = self.db.execute("SELECT rev,ts,actor,name,payload FROM events WHERE rev>? ORDER BY rev", (rev,)).fetchall()
-        return [dict(r) for r in rows]
+        with self.lock:
+            rows = self.db.execute("SELECT rev,ts,actor,name,payload FROM events WHERE rev>? ORDER BY rev", (rev,)).fetchall()
+            return [dict(r) for r in rows]
 
     def scene_graph(self):
         """Compact board summary for the agent: no image bytes."""
