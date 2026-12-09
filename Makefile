@@ -75,7 +75,7 @@ endef
 
 COMPOSE_FILE = $(find_compose)
 COMPOSE_PROJECT := $(PROJECT_NAME)-$(STACK)
-COMPOSE := docker compose --project-directory . -f $(COMPOSE_FILE) --env-file $(ENV_FILE) -p $(COMPOSE_PROJECT)
+COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE) -p $(COMPOSE_PROJECT)
 
 service ?= atelier
 SERVICE := $(if $(SERVICE),$(SERVICE),$(service))
