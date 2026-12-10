@@ -5,6 +5,7 @@ import { getBoard, getBoards, streamEvents } from "@/lib/api";
 import TopBar from "@/components/TopBar";
 import Board from "@/components/Board";
 import Inspector from "@/components/Inspector";
+import Layers from "@/components/Layers";
 import CommandPalette from "@/components/CommandPalette";
 
 export default function Page() {
@@ -39,6 +40,7 @@ export default function Page() {
     <div className="flex flex-col h-screen">
       <TopBar boards={boards} onBoard={setBoard} />
       <div className="flex flex-1 overflow-hidden">
+        <Layers />
         <Board />
         <Inspector />
       </div>

@@ -11,6 +11,7 @@
   --text-muted: #8b8b96;
   --text-faint: #5b5b66;
   --accent: #c09670;
+  --accent-soft: rgba(192, 150, 112, 0.16);
   --accent-soft: rgba(192, 150, 112, 0.14);
   --danger: #e5533d;
   --ok: #5cb87a;
@@ -27,6 +28,7 @@
   --color-text: var(--text);
   --color-muted: var(--text-muted);
   --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
 }
 
